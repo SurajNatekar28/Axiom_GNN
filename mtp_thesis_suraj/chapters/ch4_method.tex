@@ -1,0 +1,463 @@
+%% â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+%%  CHAPTER 4 â€” PROPOSED METHOD
+%% â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+\chapter{Proposed Method: AxiomGNN}
+\label{ch:method}
+
+This chapter presents the core contribution of this thesis: the AxiomGNN framework for self-supervised robust and fair graph representation learning. We describe the two-stage pipeline, derive the optimization objective and all gradients, present the variable reduction technique, explain the fairness regularization, and specify the complete algorithms.
+
+
+\section{Overview}
+\label{sec:method_overview}
+
+AxiomGNN operates as a two-stage pipeline, as illustrated in Figure~\ref{fig:pipeline}:
+
+\begin{itemize}
+  \item \textbf{Stage~1 (Self-Supervised Graph Denoising):} Given the node features $X$, the perturbed adjacency matrix $\tilde{A}$, and optionally the sensitive attributes $s$, Stage~1 optimizes a five-term self-supervised objective via alternating projected gradient descent over node embeddings $F$ and edge weights $\omega$. The output is a denoised adjacency matrix $A^*$ and learned node embeddings $F$. \emph{No labels are used in this stage.}
+
+  \item \textbf{Stage~2 (Supervised Classifier):} Given the denoised graph $A^*$, features $X$, and labels $y$, Stage~2 trains a standard 2-layer GCN with cross-entropy loss. For fairness-sensitive datasets, a Sinkhorn divergence regularizer is added to promote distributional fairness across sensitive groups.
+\end{itemize}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{images/axiomgnn_pipeline.png}
+  \caption{The AxiomGNN two-stage pipeline architecture. Stage 1 operates entirely without labels, optimizing node embeddings $F$ and edge weights $\omega$ over a five-term self-supervised objective with optional group-alignment fairness regularization. Stage 2 takes the denoised adjacency $A^*$ and feature matrix $X$ to train a GCN classifier with cross-entropy loss, using a Sinkhorn divergence regularizer for fairness-sensitive datasets.}
+  \label{fig:pipeline}
+\end{figure}
+
+
+\section{Stage 1: Self-Supervised Objective}
+\label{sec:objective}
+
+The self-supervised objective for Stage~1 consists of five terms, each enforcing a different structural property of the denoised graph and learned embeddings. We first present the original three-variable formulation, then derive the reduced two-variable formulation.
+
+\subsection{Original Three-Variable Formulation}
+
+The starting point is a three-variable optimization over embeddings $F \in \R^{n \times d}$, target Laplacian $\phi^* \in \R^{n \times n}$, and target adjacency $A^* \in \R^{n \times n}$:
+\begin{equation}
+  \min_{F, \phi^*, A^*} \;
+  \underbrace{\|F - X\|_F^2}_{(1)\text{ closeness}}
+  + \underbrace{\Tr(F^\top \phi^* F)}_{(2)\text{ emb.\ smoothness}}
+  + \underbrace{\|\sigma(FF^\top) - A^*\|_F^2}_{(3)\text{ adj.\ recon.}}
+  + \underbrace{\|\phi^* - \tilde{\phi}\|_F^2}_{(4)\text{ Lap.\ stability}}
+  + \underbrace{\Tr(X^\top \phi^* X)}_{(5)\text{ feat.\ smoothness}}
+  + R(\phi^*),
+  \label{eq:original_obj}
+\end{equation}
+where $\tilde{\phi}$ is the Laplacian of the observed (possibly noisy) graph, $\sigma(\cdot)$ denotes the sigmoid function applied element-wise, and $R(\cdot)$ is a regularizer.
+
+The five terms serve distinct purposes:
+\begin{enumerate}
+  \item \textbf{Feature closeness} $\|F - X\|_F^2$: prevents the embeddings from drifting too far from the original node features, acting as a data fidelity term.
+
+  \item \textbf{Embedding smoothness} $\Tr(F^\top \phi^* F)$: encourages connected nodes to have similar embeddings, enforcing the assumption that the graph structure carries meaningful signal.
+
+  \item \textbf{Adjacency reconstruction} $\|\sigma(FF^\top) - A^*\|_F^2$: ensures that the learned embeddings can reconstruct the cleaned adjacency matrix, linking the embedding space to the graph topology.
+
+  \item \textbf{Laplacian stability} $\|\phi^* - \tilde{\phi}\|_F^2$: prevents the denoised Laplacian from deviating too far from the observed Laplacian, balancing denoising with fidelity to the observed graph.
+
+  \item \textbf{Feature smoothness} $\Tr(X^\top \phi^* X)$: encourages the input features to be smooth over the denoised graph, leveraging the assumption that node features vary smoothly across the true graph structure.
+\end{enumerate}
+
+The design of this five-term objective is guided by a key insight: even without labels, the node features and graph structure together provide sufficient signal to distinguish clean edges from adversarial ones. Clean edges tend to connect nodes with similar features (homophily), so the feature closeness and smoothness terms implicitly reward edges that respect the feature space. The adjacency reconstruction term ensures that the learned embeddings are topologically consistent with the denoised graph, while the Laplacian stability term prevents the optimizer from deviating too far from the observed structure---a crucial safeguard against over-denoising, where the optimizer might remove not only adversarial edges but also legitimate ones.
+
+\textbf{Self-supervised nature.} None of the five terms in~\eqref{eq:original_obj} involves node labels $y_i$. The entire objective is self-supervised: supervision comes from the graph structure and node features alone.
+
+
+\section{Variable Reduction: From Three to Two Variables}
+\label{sec:reduction}
+
+\subsection{Laplacian--Adjacency Constraint}
+
+By the definition of the graph Laplacian, $L = D - A$, the target adjacency is determined by the target Laplacian:
+\begin{equation}
+  A^* = D - \phi^*.
+  \label{eq:la_constraint}
+\end{equation}
+This structural relationship eliminates $A^*$ as an independent optimization variable, reducing the problem from three variables $(F, \phi^*, A^*)$ to two variables $(F, \phi^*)$.
+
+\subsection{Edge-Weight Parameterization}
+
+Directly optimizing over the $n \times n$ Laplacian matrix $\phi^*$ requires $O(n^2)$ memory, which is prohibitive for large graphs. We introduce the \emph{edge-weight vector} $\omega \in \R^{n(n-1)/2}$, which parameterizes the upper triangle of the adjacency matrix. The Laplacian is constructed from $\omega$ via the operator $L(\omega)$:
+\begin{equation}
+  [L(\omega)]_{ij} =
+  \begin{cases}
+    -\omega_k & \text{if } i \neq j \text{ and } k = \text{idx}(i,j), \\
+    \sum_{j' \neq i} \omega_{\text{idx}(i,j')} & \text{if } i = j,
+  \end{cases}
+  \label{eq:L_omega}
+\end{equation}
+where $\text{idx}(i,j)$ maps the edge $(i,j)$ to its index in $\omega$. This moves the optimization from $n^2$-dimensional matrix space to $n(n-1)/2$-dimensional edge space.
+
+\begin{tcolorbox}[colback=gray!8,colframe=gray!40,sharp corners]
+\textbf{Reduction summary:}
+\[
+  \underbrace{(F, \phi^*, A^*)}_{\text{3 variables}}
+  \;\longrightarrow\;
+  \underbrace{(F, \omega)}_{\text{2 variables}}
+\]
+\end{tcolorbox}
+
+\subsection{Reduced Two-Variable Objective}
+
+Substituting $L = L(\omega)$ and $A^* = D - L$ into~\eqref{eq:original_obj} yields:
+\begin{equation}
+  \min_{F, \omega} \; \mathcal{L}(F, \omega) =
+  \underbrace{\|F - X\|_F^2}_{\text{(1) closeness}}
+  + \underbrace{\Tr(F^\top L F)}_{\text{(2) emb.\ smooth.}}
+  + \underbrace{\Tr(X^\top L X)}_{\text{(3) feat.\ smooth.}}
+  + \underbrace{\|FF^\top - (D-L)\|_F^2}_{\text{(4) adj.\ recon.}}
+  + \underbrace{\|L - \tilde{L}\|_F^2}_{\text{(5) Lap.\ stab.}}
+  \label{eq:reduced_obj}
+\end{equation}
+where $L = L(\omega)$ throughout. Note that in the implementation, we use $FF^\top$ directly in the adjacency reconstruction term rather than $\sigma(FF^\top)$, since clamping edge weights to be non-negative achieves a similar bounding effect; all subsequent gradient derivations and code listings follow this convention.
+
+\textbf{Remark on term numbering.} The terms have been reordered relative to~\eqref{eq:original_obj}: feature smoothness moves from position~(5) to position~(3), and adjacency reconstruction and Laplacian stability shift accordingly. In the gradient derivations below, terms are referenced by their numbering in~\eqref{eq:reduced_obj}.
+
+Every term in~\eqref{eq:reduced_obj} depends only on the node features $X$, the edge weights $\omega$ (and hence $L$ and $A^*$), and the noisy Laplacian $\tilde{L}$. \emph{No term requires access to node labels.}
+
+
+\section{Gradient Derivations}
+\label{sec:gradients}
+
+We derive the gradients of the reduced objective~\eqref{eq:reduced_obj} with respect to $F$ and $L$, and then show how to back-project the $L$-gradient onto the edge-weight space.
+
+\subsection{Gradient with Respect to $F$ (fixing $\omega$)}
+
+The terms in~\eqref{eq:reduced_obj} that depend on $F$ are terms~(1), (2), and~(4). Terms~(3) and~(5) do not depend on $F$ since $X$ and $\tilde{L}$ are fixed.
+\[
+  J_F = \|F - X\|_F^2 + \Tr(F^\top L F) + \|FF^\top - (D-L)\|_F^2.
+\]
+
+\paragraph{Term (1): Feature closeness.}
+Using the standard matrix derivative:
+\[
+  \frac{\partial}{\partial F} \|F - X\|_F^2 = 2(F - X).
+\]
+
+\paragraph{Term (2): Embedding smoothness.}
+Using the identity $\partial \Tr(X^\top B X) / \partial X = (B + B^\top)X$ and the symmetry of $L$:
+\[
+  \frac{\partial}{\partial F} \Tr(F^\top L F) = 2LF.
+\]
+
+\paragraph{Term (4): Adjacency reconstruction.}
+Let $E = FF^\top - (D - L)$. Using the matrix differential:
+\begin{align}
+  dJ &= 2\Tr(E^\top dE) = 2\Tr\!\left(E^\top (dF\, F^\top + F\, dF^\top)\right) \nonumber \\
+     &= 4\Tr\!\left((EF)^\top dF\right),
+\end{align}
+giving $\partial J / \partial F = 4(FF^\top - (D-L))F$.
+
+\medskip
+\noindent\textbf{Combined gradient with respect to $F$:}
+\begin{equation}
+  \boxed{\nabla_F \mathcal{L} = 2(F - X) + 2LF + 4\bigl(FF^\top - (D - L)\bigr)F}
+  \label{eq:grad_F}
+\end{equation}
+
+Intuitively, the three terms pull the embedding update in complementary directions: $2(F-X)$ anchors embeddings to the original features; $2LF$ enforces smoothness over the current graph; and $4(FF^\top - (D-L))F$ drives the outer product of embeddings to match the denoised adjacency.
+
+
+\subsection{Gradient with Respect to $L$ (fixing $F$)}
+
+The terms in~\eqref{eq:reduced_obj} that depend on $L$ are:
+\[
+  J_L = \Tr(F^\top L F) + \Tr(X^\top L X) + \|FF^\top - (D-L)\|_F^2 + \|L - \tilde{L}\|_F^2.
+\]
+
+Differentiating each term with respect to $L$:
+
+\paragraph{Term (2): Embedding smoothness.}
+$\partial \Tr(F^\top L F) / \partial L = FF^\top$.
+
+\paragraph{Term (3): Feature smoothness.}
+$\partial \Tr(X^\top L X) / \partial L = XX^\top$.
+
+\paragraph{Term (4): Adjacency reconstruction.}
+Since $A^* = D - L$ and $\partial(D-L)/\partial L = -I$ (element-wise for off-diagonal entries):
+$\partial J_4 / \partial L = 2(FF^\top - (D-L))$.
+
+\paragraph{Term (5): Laplacian stability.}
+$\partial \|L - \tilde{L}\|_F^2 / \partial L = 2(L - \tilde{L})$.
+
+\medskip
+\noindent\textbf{Combined gradient with respect to $L$:}
+\begin{equation}
+  \boxed{G_L = \nabla_L \mathcal{L} = FF^\top + XX^\top + 2(L - \tilde{L}) + 2\bigl(FF^\top - (D-L)\bigr)}
+  \label{eq:grad_L}
+\end{equation}
+
+
+\subsection{Gradient with Respect to $\omega$ (Back-Projection)}
+
+Since $L = L(\omega)$ is a linear operator in $\omega$, the gradient is obtained via the adjoint (back-Laplacian) operator:
+\begin{equation}
+  \nabla_\omega \mathcal{L} = L^\top(G_L),
+  \label{eq:grad_omega}
+\end{equation}
+where $L^\top$ is the adjoint of the Laplacian construction operator. For edge $k = (i,j)$, the gradient has the explicit form:
+\begin{equation}
+  [\nabla_\omega \mathcal{L}]_k = [G_L]_{ii} + [G_L]_{jj} - 2[G_L]_{ij}.
+  \label{eq:grad_omega_explicit}
+\end{equation}
+
+This expression computes, for each edge, the difference between the diagonal entries (degree contributions) and the off-diagonal entry (edge contribution) of the gradient matrix $G_L$. Edges whose removal would most improve the objective receive the largest positive gradient, guiding the optimization to remove adversarial edges.
+
+
+\section{Projected Gradient and Non-Negativity}
+\label{sec:projection}
+
+Edge weights must be non-negative for the adjacency matrix to represent a valid graph. We enforce this constraint via projected gradient descent:
+\begin{equation}
+  \omega \leftarrow \max\!\left(\mathbf{0}, \; \omega - \eta_\omega \cdot \text{clip}(\nabla_\omega \mathcal{L})\right),
+  \label{eq:proj_grad}
+\end{equation}
+where $\text{clip}(\cdot)$ denotes gradient clipping with a threshold of 10 to prevent gradient explosion, and $\max(\mathbf{0}, \cdot)$ is the element-wise projection onto the non-negative orthant.
+
+This projection maintains the validity of the Laplacian at every iteration: since $\omega \geq \mathbf{0}$, the off-diagonal entries of $L(\omega)$ are non-positive, the diagonal entries are non-negative sums of edge weights, and $L(\omega) \mathbf{1} = \mathbf{0}$ by construction. Combined with the PSD property inherited from the construction, $L(\omega)$ is a valid graph Laplacian at every step.
+
+An alternative approach is the \emph{softplus parameterization}: instead of projecting, we introduce unconstrained parameters $\omega_s$ and map them via $w = \log(1 + e^{\omega_s})$. This avoids the non-smooth projection but introduces additional computational cost from the softplus evaluation.
+
+
+\section{Fairness Regularization}
+\label{sec:fairness}
+
+When sensitive attributes $s \in \{0, 1\}^n$ are available, we enforce distributional parity between sensitive groups by adding a group-alignment regularizer to the Stage~1 objective.
+
+\subsection{Group Embedding Alignment}
+
+Let $S_g = \{i : s_i = g\}$ denote the set of nodes in sensitive group $g \in \{0, 1\}$, and let $\mu_g(F) = \frac{1}{|S_g|} \sum_{i \in S_g} F_i$ denote the mean embedding of group $g$. The fairness regularization term is:
+\begin{equation}
+  \mathcal{L}_{\text{fair}} = \gamma \|\mu_0(F) - \mu_1(F)\|_2^2,
+  \label{eq:fair_loss}
+\end{equation}
+where $\gamma \geq 0$ controls the strength of the fairness regularization.
+
+The gradient of~\eqref{eq:fair_loss} with respect to $F$ has a simple closed-form expression:
+\begin{equation}
+  [\nabla_F \mathcal{L}_{\text{fair}}]_i =
+  \begin{cases}
+    \dfrac{2\gamma}{|S_0|}(\mu_0 - \mu_1) & \text{if } i \in S_0, \\[6pt]
+    -\dfrac{2\gamma}{|S_1|}(\mu_0 - \mu_1) & \text{if } i \in S_1.
+  \end{cases}
+  \label{eq:fair_grad}
+\end{equation}
+
+This gradient pushes embeddings of group~0 toward the mean of group~1, and vice versa, aligning the group distributions. Crucially, this gradient is \emph{added to the robustness gradient} $\nabla_F \mathcal{L}$ from~\eqref{eq:grad_F} \emph{within the same iteration}, so robustness and fairness are optimized simultaneously rather than sequentially.
+
+\subsection{Full AxiomGNN Objective}
+
+The complete objective combining robustness and fairness is:
+\begin{equation}
+  \min_{F, \omega} \; \underbrace{\mathcal{L}_{\text{robust}}(F, \omega)}_{\text{Eq.~\eqref{eq:reduced_obj}}} + \gamma \|\mu_0(F) - \mu_1(F)\|_2^2.
+  \label{eq:full_obj}
+\end{equation}
+
+\subsection{Stage~2 Sinkhorn Divergence (Advanced Fairness)}
+
+For stronger distributional alignment in Stage~2, the Sinkhorn divergence~\cite{cuturi2013sinkhorn} provides a differentiable optimal-transport-based measure between group embedding distributions:
+\begin{equation}
+  \mathcal{S} = \frac{1}{|\mathcal{G}|^2} \sum_{g_i, g_j} \text{SD}(p_{g_i}, p_{g_j}),
+  \label{eq:sinkhorn}
+\end{equation}
+where $p_g = \mathbb{E}_{i \in g}[Z_i]$ is the mean embedding of group $g$ from the GCN output, and the Sinkhorn divergence SD is computed via the Sinkhorn--Knopp iterations:
+\[
+  u^{(t+1)} = p \oslash (Kv^{(t)}), \qquad v^{(t+1)} = q \oslash (K^\top u^{(t+1)}),
+\]
+where $K_{ij} = e^{-c(z_i, z_j)/\varepsilon}$ is the Gibbs kernel with cost function $c$ and regularization parameter $\varepsilon = 0.1$.
+
+The choice of Sinkhorn divergence over simpler distributional measures (such as Maximum Mean Discrepancy) is motivated by its sensitivity to higher-order distributional differences. While the Stage~1 group mean alignment (Eq.~\eqref{eq:fair_loss}) captures first-order differences between group distributions, the Sinkhorn divergence in Stage~2 captures shape differences, ensuring that the full distributions---not just their means---are aligned. The entropic regularization parameter $\varepsilon = 0.1$ controls the sharpness of the transport plan: smaller values produce a transport plan closer to the exact Wasserstein distance but are less numerically stable, while larger values produce smoother plans that are more stable but less discriminative.
+
+
+\section{Algorithms}
+\label{sec:algorithms}
+
+We now present the complete algorithms for both stages.
+
+\subsection{Algorithm 1: Stage 1 --- Self-Supervised Graph Denoising}
+
+\begin{algorithm}[H]
+\caption{AxiomGNN Stage~1: Self-Supervised Graph Denoising}
+\label{alg:stage1}
+\begin{algorithmic}[1]
+\Require Node features $X \in \R^{n \times d}$, perturbed adjacency $\tilde{A}$,
+         optional sensitive attributes $s$, fairness weight $\gamma$,
+         step sizes $\eta_F$, $\eta_\omega$, outer iterations $T$, inner iterations $K_F$, $K_\omega$
+\Ensure Refined adjacency $A^*$, learned embeddings $F$
+\Statex \textit{No labels required in this stage.}
+\State \textbf{Initialize:} $F \leftarrow X$; $\omega \leftarrow$ edge weights from $\tilde{A}$; $\tilde{L} \leftarrow D_{\tilde{A}} - \tilde{A}$
+\For{$t = 1$ \textbf{to} $T$}
+  \State $L_w, A_w \leftarrow \text{BuildGraph}(\omega)$ \Comment{Construct Laplacian and adjacency from $\omega$}
+  \For{$k = 1$ \textbf{to} $K_F$} \Comment{Update embeddings}
+    \State $g_F \leftarrow 2(F - X) + 2L_w F + 4(FF^\top - A_w)F$
+           \Comment{Robustness gradient, Eq.~\eqref{eq:grad_F}}
+    \If{$s$ is provided and $\gamma > 0$}
+      \State $g_F \leftarrow g_F + \nabla_F[\gamma \|\mu_0 - \mu_1\|^2]$
+             \Comment{Fairness gradient, Eq.~\eqref{eq:fair_grad}}
+    \EndIf
+    \State $F \leftarrow F - \eta_F \cdot \text{clip}(g_F)$ \Comment{Gradient clipping with threshold 10}
+  \EndFor
+  \For{$k = 1$ \textbf{to} $K_\omega$} \Comment{Update edge weights}
+    \State $G_L \leftarrow FF^\top + XX^\top + 2(L_w - \tilde{L}) + 2(FF^\top - A_w)$
+           \Comment{Eq.~\eqref{eq:grad_L}}
+    \State $\omega \leftarrow \max\!\left(\mathbf{0}, \; \omega - \eta_\omega \cdot \text{clip}(L^\top(G_L))\right)$
+           \Comment{Projected gradient, Eq.~\eqref{eq:proj_grad}}
+  \EndFor
+\EndFor
+\State \Return $A^* \leftarrow D - L(\omega)$, $F$
+\end{algorithmic}
+\end{algorithm}
+
+\subsection{Algorithm 2: Stage 2 --- Supervised Fair GCN}
+
+\begin{algorithm}[H]
+\caption{AxiomGNN Stage~2: Supervised Fair GCN}
+\label{alg:stage2}
+\begin{algorithmic}[1]
+\Require Refined $A^*$ from Stage~1, features $X$, labels $y$,
+         sensitive attributes $s$, fairness weight $\gamma$
+\Ensure Trained GCN weights $W^{(0)}, W^{(1)}$
+\State $\hat{A}^* \leftarrow D^{-1/2}(A^* + I)D^{-1/2}$ \Comment{Symmetric normalization with self-loops}
+\Repeat
+  \State $H^{(1)} = \sigma(\hat{A}^* X W^{(0)})$; \quad $Z = \hat{A}^* H^{(1)} W^{(1)}$
+  \State $\mathcal{L}_{\text{CE}} = -\sum_{i \in \mathcal{V}_L} y_i \log Z_i$ \Comment{Cross-entropy on labelled nodes}
+  \State Compute group embeddings $p_g = \mathbb{E}_{i \in g}[Z_i]$ for each group $g$
+  \State Compute Sinkhorn divergence $\mathcal{S}$ (Eq.~\eqref{eq:sinkhorn})
+  \State $\mathcal{L} \leftarrow \mathcal{L}_{\text{CE}} + \gamma \mathcal{S}$
+  \State Update $W^{(0)}, W^{(1)}$ via gradient descent on $\mathcal{L}$
+\Until{convergence}
+\end{algorithmic}
+\end{algorithm}
+
+\subsection{Complexity Analysis}
+
+The per-iteration complexity of Stage~1 is dominated by the matrix products in the gradient computations:
+\begin{itemize}
+  \item The product $FF^\top \in \R^{n \times n}$ requires $O(n^2 d)$ operations.
+  \item The Laplacian-embedding product $LF$ requires $O(|E| \cdot d)$ operations, where $|E|$ is the number of edges.
+  \item The adjoint operator $L^\top(G_L)$ requires $O(|E|)$ operations.
+\end{itemize}
+
+The total complexity per outer iteration is $O((K_F + K_\omega) \cdot n^2 d)$, and the total complexity over $T$ outer iterations is:
+\begin{equation}
+  O\bigl(T \cdot (K_F + K_\omega) \cdot n^2 d\bigr).
+  \label{eq:complexity}
+\end{equation}
+
+For the robustness datasets (Cora, CiteSeer), this is tractable with standard GPU memory. For PubMed ($n = 19{,}717$, $d = 500$), the dense $n \times n$ matrices require approximately 1.47~GB each, and Stage~1 completes in approximately 7.4 minutes on a T4 GPU (15~GB VRAM). For the fairness datasets, German ($n = 1{,}000$) is trivially small, while Bail ($n = 18{,}876$) fits within GPU memory. Credit ($n = 30{,}000$) requires approximately 3.35~GB per dense matrix, exceeding the VRAM of a single T4 GPU, necessitating CPU execution for Stage~1.
+
+
+\section{Implementation Details}
+\label{sec:implementation}
+
+Table~\ref{tab:hyperparams} summarizes the hyperparameters used for all experiments.
+
+\begin{table}[H]
+  \centering
+  \caption{Hyperparameters for AxiomGNN}
+  \label{tab:hyperparams}
+  \begin{tabular}{lll}
+    \toprule
+    \textbf{Parameter} & \textbf{Stage 1} & \textbf{Stage 2} \\
+    \midrule
+    Outer iterations $T$        & 500    & --- \\
+    Inner iterations $K_F$      & 5      & --- \\
+    Inner iterations $K_\omega$ & 5      & --- \\
+    Learning rate $\eta_F$      & 0.01   & --- \\
+    Learning rate $\eta_\omega$ & 0.001  & --- \\
+    Gradient clip threshold     & 10     & --- \\
+    Epochs                      & ---    & 200 \\
+    Hidden dimension            & ---    & 64 \\
+    Learning rate               & ---    & 0.01 \\
+    Weight decay                & ---    & $5 \times 10^{-4}$ \\
+    Dropout                     & ---    & 0.5 \\
+    Fairness weight $\gamma$    & 0--1.0 & 0--1.0 \\
+    Sinkhorn iterations         & ---    & 20 \\
+    Sinkhorn $\varepsilon$      & ---    & 0.1 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+For the fairness datasets, we use reduced hyperparameters to balance computational cost with convergence: $T = 200$, $K_F = 3$, $K_\omega = 3$, $\eta_F = 0.005$, $\eta_\omega = 0.0005$. The Stage~2 Fair GCN uses hidden dimension $h = 16$, learning rate $10^{-3}$, weight decay $10^{-5}$, and 1000 training epochs with Sinkhorn divergence regularization ($\varepsilon = 0.1$, 50 Sinkhorn iterations). These settings were selected to balance computational efficiency with convergence, as the fairness datasets (particularly Credit with $n = 30{,}000$) require dense matrix operations that scale quadratically with graph size.
+
+The implementation uses PyTorch~\cite{paszke2019pytorch} for automatic differentiation and GPU computation, and DeepRobust~\cite{li2019deeprobust} for loading perturbed graph datasets and generating Metattack perturbations. All experiments were conducted on a machine with an NVIDIA GPU and 16~GB RAM.
+
+
+\section{Summary of All Derived Gradients}
+\label{sec:gradient_summary}
+
+For reference, Table~\ref{tab:all_gradients} consolidates all gradient expressions derived in this chapter.
+
+\begin{table}[H]
+  \centering
+  \caption{Summary of all gradient expressions.}
+  \label{tab:all_gradients}
+  \setlength{\tabcolsep}{5pt}
+  \begin{tabular}{@{}llp{8.5cm}@{}}
+    \toprule
+    \textbf{Variable} & \textbf{Formulation} & \textbf{Gradient Expression} \\
+    \midrule
+    $F$ & Original (3-var) &
+      $2(F-X) + 2\phi^* F + 4(FF^\top - A^*)F$ \\
+    $A^*$ & Original &
+      $2(A^* - \sigma(FF^\top))$ \\
+    $\phi^*$ & Original &
+      $FF^\top + 2(\phi^* - \tilde{\phi}) + XX^\top + \nabla R(\phi^*)$ \\
+    \midrule
+    $F$ & Reduced (2-var) &
+      $2(F-X) + 2LF + 4(FF^\top - (D-L))F$ \\
+    $L$ & Reduced &
+      $FF^\top + XX^\top + 2(L - \tilde{L}) + 2(FF^\top - (D-L))$ \\
+    $\omega$ & Reduced &
+      $L^\top(\nabla_L \mathcal{L})$; per edge: $[G_L]_{ii} + [G_L]_{jj} - 2[G_L]_{ij}$ \\
+    \midrule
+    $F$ & Fair (joint) &
+      Reduced gradient $+ \gamma \nabla_F \|\mu_0 - \mu_1\|_2^2$ \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+
+\section{Algorithm Summary}
+\label{sec:algorithm_summary}
+
+To provide a clear, step-by-step overview of the proposed framework, Algorithm~\ref{alg:axiomgnn} summarizes the complete two-stage training procedure of AxiomGNN. The algorithm details the inputs, outputs, and iteration loops for both the self-supervised graph denoising stage (Stage~1) and the supervised classification stage (Stage~2).
+
+\begin{algorithm}[H]
+\caption{AxiomGNN: Robust and Fair Graph Representation Learning}
+\label{alg:axiomgnn}
+\begin{algorithmic}[1]
+\State \textbf{Input:} Node features $X \in \R^{n \times d}$, perturbed/observed adjacency matrix $\tilde{A} \in \R^{n \times n}$, training labels $y_{\text{train}}$, sensitive attributes $s$ (optional), hyperparameters $\alpha, \beta, \lambda, \gamma$, iteration counts $T_{\text{max}}$ and $E_{\text{max}}$.
+\State \textbf{Output:} Denoised adjacency matrix $A^*$, predicted labels $\hat{y}$.
+
+\vspace{0.1cm}
+\State \textit{/* Stage 1: Self-Supervised Graph Denoising */}
+\State \textbf{Initialize} node embeddings $F^{(0)} \gets X$
+\State \textbf{Initialize} edge weights $\omega^{(0)}$ from observed edges in $\tilde{A}$
+\For{$t = 1, 2, \dots, T_{\text{max}}$}
+    \State Fix $\omega^{(t-1)}$, compute gradient of $\mathcal{L}_{\text{self-sup}}$ w.r.t $F$
+    \State \textit{// If fairness is required, include group-alignment penalty gradient:}
+    \State $\nabla_F \mathcal{L} \gets \nabla_F \mathcal{L}_{\text{self-sup}} + \gamma \nabla_F \|\mu_0 - \mu_1\|_2^2$
+    \State Update embeddings: $F^{(t)} \gets F^{(t-1)} - \eta_F \nabla_F \mathcal{L}$
+    \State Fix $F^{(t)}$, compute gradient of $\mathcal{L}_{\text{self-sup}}$ w.r.t $\omega$
+    \State Update graph structure: $\omega^{(t)} \gets \omega^{(t-1)} - \eta_\omega \nabla_\omega \mathcal{L}_{\text{self-sup}}$
+    \State Project $\omega^{(t)}$ to $[0,1]$ to maintain valid edge probabilities
+\EndFor
+\State Construct denoised adjacency matrix $A^*$ from the final edge weights $\omega^{(T_{\text{max}})}$
+
+\vspace{0.1cm}
+\State \textit{/* Stage 2: Supervised Classifier (FairGCN) */}
+\State \textbf{Initialize} weights $W^{(0)}, W^{(1)}$ for a 2-layer GCN
+\For{\text{epoch} $= 1, 2, \dots, E_{\text{max}}$}
+    \State Compute predictions: $\hat{y} = \text{Softmax}\left(A^* \cdot \text{ReLU}(A^* X W^{(0)}) W^{(1)}\right)$
+    \State Calculate cross-entropy loss $\mathcal{L}_{\text{CE}}$ using $\hat{y}$ and $y_{\text{train}}$
+    \State \textit{// If fairness is required, add Sinkhorn divergence regularizer:}
+    \State $\mathcal{L}_{\text{total}} \gets \mathcal{L}_{\text{CE}} + \lambda_{\text{Sinkhorn}} \mathcal{L}_{\text{Sinkhorn}}(\hat{y}, s)$
+    \State Update GCN weights $W^{(0)}, W^{(1)}$ to minimize $\mathcal{L}_{\text{total}}$ using Adam optimizer
+\EndFor
+\State \textbf{return} $A^*$, $\hat{y}$
+\end{algorithmic}
+\end{algorithm}
+
+

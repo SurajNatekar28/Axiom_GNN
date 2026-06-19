@@ -1,0 +1,9 @@
+{
+  "dataset": "cora",
+  "ptb_rate": 0.25,
+  "test_acc": 52.4145,
+  "val_acc": 53.8153,
+  "stage1_time": 93.2,
+  "stage1_device": "cuda",
+  "stage2_device": "cuda"
+}

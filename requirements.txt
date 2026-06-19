@@ -1,0 +1,6 @@
+torch>=1.9.0
+numpy>=1.19.0
+scipy>=1.5.0
+scikit-learn>=0.24.0
+pandas>=1.2.0
+deeprobust>=0.2.4

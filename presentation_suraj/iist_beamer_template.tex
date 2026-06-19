@@ -1,0 +1,307 @@
+%----------------------------------------------------%
+%           Written by Suraj Natekar (modified)      %
+%           Robustness Presentation (MTP)            %
+%----------------------------------------------------%
+
+\documentclass[hyperref={bookmarks=false},aspectratio=169]{beamer}
+\usepackage[utf8]{inputenc}
+
+%-------------------------Packages------------------------
+\usepackage{subcaption}
+\usepackage{amsmath}
+\usepackage{graphicx}
+\usepackage{amsfonts, bm, amssymb}
+\usepackage{booktabs}
+\usepackage{algorithm2e}
+\usepackage{url}
+\usepackage{array}
+\usepackage{mathrsfs}
+\usepackage{verbatim}
+\usepackage{listings}
+\DeclareMathOperator*{\minimize}{minimize}
+\DeclareMathOperator*{\argmin}{arg\,min}
+
+%-------------------------Theme---------------------------
+\usetheme[sidebarleft]{IIST}
+
+%-------------------------Title Slide----------------------
+\title[Robust and Fair GraphML]
+{\bfseries{Optimization Methods for Robust and Fair Graph Machine Learning}}
+
+\author[Suraj Natekar]
+{Suraj Natekar}
+
+\institute[IIST]
+{
+  Department of Electrical Engineering\\
+  Indian Insitute of Technology, Delhi\\
+  \vspace{0.5cm}
+  Supervisors: Prof. Sandeep Kumar 
+}
+
+\date[Oct, 2024]{\today}
+%----------------------------------------------------------
+
+\begin{document}
+
+\frame{\titlepage}
+
+%---------------------------------------------------------
+\begin{frame}
+\frametitle{Table of Contents}
+\tableofcontents
+\end{frame}
+%---------------------------------------------------------
+
+%---------------------------------------------------------
+\section{Recall: Optimization Formulation}
+
+\begin{frame}{Recall: Self-Supervised Robust Graph Reconstruction}
+The full optimization objective (from minor presentation):
+
+\[
+\min_{F,\,\phi^*} 
+\underbrace{\|F-X\|_F^2}_{(1)\;\text{Closeness}}
++
+\underbrace{\text{Tr}(F^\top \phi^* F)}_{(2)\;\text{Smoothness}}
++
+\underbrace{\|\sigma(FF^\top)-A^*\|_F^2}_{(3)\;\text{Adjacency Reconstruction}}
+\]
+
+\[
++
+\underbrace{\|\phi^* - \tilde{\phi}\|_F^2}_{(4)\;\text{Laplacian Stability}}
++
+\underbrace{\text{Tr}(X^\top \phi^* X)}_{(5)\;\text{Feature Smoothness}}
+\]
+
+This is where we paused in the minor review.
+\end{frame}
+
+
+%---------------------------------------------------------
+
+\begin{frame}{Gradient w.r.t.\ \(F\) (Fixing \(\phi^*,\,A^*\))}
+
+We consider the objective terms that depend on \(F\):
+
+\[
+J(F) = \|F-X\|_F^2
++ \mathrm{Tr}(F^\top \phi^* F)
++ \|\sigma(FF^\top) - A^*\|_F^2
+\]
+
+\textbf{Term-wise gradients:}
+
+\[
+\frac{\partial}{\partial F}\|F-X\|_F^2 = 2(F-X)
+\]
+
+\[
+\frac{\partial}{\partial F}\mathrm{Tr}(F^\top \phi^* F)
+= (\phi^* + {\phi^*}^\top)F
+= 2\phi^* F \quad \text{(since } \phi^* \text{ is symmetric)}
+\]
+
+\[
+\frac{\partial}{\partial F}\|\sigma(FF^\top) - A^*\|_F^2 
+= 4 F \cdot (\sigma(FF^\top) - A^*)
+\]
+
+\[
+\boxed{
+\nabla_F J
+= 2(F-X) + 2\phi^* F + 4 F \cdot (\sigma(FF^\top) - A^*) 
+}
+\]
+
+\end{frame}
+
+%---------------------------------------------------------
+
+\begin{frame}{Gradient w.r.t. \(\phi^*\) (Fixing \(F,\,A^*\))}
+
+Terms involving \(\phi^*\):
+
+\[
+J(\phi^*)=
+\|\phi^*-\tilde{\phi}\|_F^2
++ \text{Tr}(F^\top \phi^* F)
++ \text{Tr}(X^\top \phi^* X)
+\]
+
+\textbf{Term-wise gradients:}
+
+\[
+\frac{\partial}{\partial \phi^*}\|\phi^*-\tilde{\phi}\|_F^2 = 2(\phi^*-\tilde{\phi})
+\]
+
+\[
+\frac{\partial}{\partial \phi^*}\text{Tr}(F^\top \phi^* F) = FF^\top
+\]
+
+\[
+\frac{\partial}{\partial \phi^*}\text{Tr}(X^\top \phi^* X) = XX^\top
+\]
+
+\[
+\boxed{
+\nabla_{\phi^*}J
+=2(\phi^*-\tilde{\phi})
++ FF^\top
++ XX^\top
+}
+\]
+
+Note: \(A^* = D - \phi^*\) constraint handled separately.
+\end{frame}
+
+%---------------------------------------------------------
+
+\begin{frame}{Gradient w.r.t. \(A^*\) (Fixing \(F,\,\phi^*\))}
+
+Only the reconstruction term depends on \(A^*\):
+
+\[
+J(A^*) = \|\sigma(FF^\top) - A^*\|_F^2
+\]
+
+\textbf{Gradient:}
+
+\[
+\frac{\partial}{\partial A^*}\|\sigma(FF^\top) - A^*\|_F^2 
+= -2(\sigma(FF^\top) - A^*)
+\]
+
+\[
+\boxed{
+\nabla_{A^*} J 
+= -2(\sigma(FF^\top) - A^*)
+= 2(A^* - \sigma(FF^\top))
+}
+\]
+
+Used implicitly when computing the Laplacian update through \(A^* = D - \phi^*\).
+\end{frame}
+
+%---------------------------------------------------------
+\section{Reduction to Two-Variable Form}
+
+\begin{frame}{From 3-Variable → 2-Variable Optimization}
+
+Original variables:
+\[
+(F,\;A^*,\;L_\omega)
+\]
+
+Using the constraint:
+\[
+A^* = D - L_\omega
+\]
+
+And using Laplacian-vector operator \(L(\omega)\) (from AdaLip):
+
+\[
+L_\omega = \mathcal{L}(\omega)
+\]
+
+Thus we optimize only:
+\[
+(F,\;\omega)
+\]
+
+Matrix → vector gradient mapping:
+\[
+\nabla_\omega J = L^\top(\nabla_{L_\omega} J)
+\]
+
+Final two gradients:
+
+\[
+\nabla_\omega J =
+L^\top\left[
+2(L_\omega-\bar{L}) + FF^\top + XX^\top 
++ 2(\sigma(FF^\top)-(D-L_\omega))
+\right]
+\]
+
+\[
+\nabla_F J = 2(F-X) + 2L_\omega F + 4(FF^\top - A^*)F
+\]
+\end{frame}
+
+%---------------------------------------------------------
+\section{Final Algorithm}
+
+\begin{frame}{Final Alternating Optimization Algorithm}
+
+\textbf{Input:} \(X,\,A_{\text{attacked}},\,\eta_F,\,\eta_\omega\)
+
+\begin{enumerate}
+\item Initialize  
+\[
+F \gets X,\quad \omega \gets L^{-1}(L_{\text{attacked}})
+\]
+
+\item \textbf{Repeat until convergence:}
+
+\begin{itemize}
+    \item Compute \(L_\omega = \mathcal{L}(\omega)\)
+    \item Compute gradients:
+    \[
+    \nabla_\omega J, \quad \nabla_F J
+    \]
+    \item Update:
+    \[
+    \omega \gets \max(0,\, \omega - \eta_\omega \nabla_\omega J)
+    \]
+    \[
+    F \gets F - \eta_F \nabla_F J
+    \]
+\end{itemize}
+
+\item Output reconstructed adjacency:
+\[
+A^* = D - L_\omega
+\]
+\end{enumerate}
+
+\end{frame}
+
+%---------------------------------------------------------
+\section{Results}
+
+\begin{frame}{Results (Cora / Citeseer / Pubmed)}
+\begin{itemize}
+    \item Reconstruction loss decreases across iterations.
+    \item Cleaned adjacency becomes smoother and less noisy.
+    \item GNN accuracy improves significantly under attacked graphs.
+\end{itemize}
+
+\begin{figure}
+\centering
+\includegraphics[width=0.55\linewidth]{figures/placeholder.png}
+\end{figure}
+
+\end{frame}
+
+%---------------------------------------------------------
+\section{References}
+
+\begin{frame}{References}
+\footnotesize
+\begin{itemize}
+    \item Jin et al., \textit{Pro-GNN} — \url{https://arxiv.org/abs/2005.10203}
+    \item Singh et al., \textit{AdaLip} — \url{https://ieeexplore.ieee.org/document/10789240}
+    \item Zhu et al., \textit{GRACE} — \url{https://arxiv.org/abs/2006.04131}
+\end{itemize}
+\end{frame}
+
+%---------------------------------------------------------
+\begin{frame}{Thank You}
+\centering \Large Thankyou
+\end{frame}
+
+
+
+\end{document}

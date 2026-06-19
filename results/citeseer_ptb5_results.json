@@ -1,0 +1,9 @@
+{
+  "dataset": "citeseer",
+  "ptb_rate": 0.05,
+  "test_acc": 71.8602,
+  "val_acc": 75.3555,
+  "stage1_time": 207.0,
+  "stage1_device": "cuda",
+  "stage2_device": "cuda"
+}

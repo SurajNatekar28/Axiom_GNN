@@ -1,0 +1,210 @@
+%% ============================================================
+%%  IIT Delhi M.Tech Thesis
+%%  A Unified Framework for Robust and Fair Self-Supervised
+%%  Graph Representation Learning (AxiomGNN)
+%%  Department of Electrical Engineering
+%% ============================================================
+
+%\documentclass[BTech]{iitddiss}
+%\documentclass[PhD]{iitddiss}
+%\documentclass[MS]{iitddiss}
+\documentclass[MTech]{iitddiss}
+% \documentclass[Dual]{iitddiss}
+% \documentclass[Other]{iitddiss}
+% IF YOU USE THE OTHER OPTION, THEN YOU MUST FILL OUT THE PROGRAM OPTION BELOW TOO
+% \program{My Fancy Degree}
+% \usepackage{times}
+ \usepackage{t1enc}
+\usepackage{booktabs}
+\usepackage{tabularx}  % For dynamically adjusting column widths
+\usepackage{longtable}
+\usepackage{graphicx}
+\usepackage{hyperref} % hyperlinks for references.
+\usepackage{amsmath} % easier math formulae, align, subequations \ldots
+\usepackage{amssymb}
+\usepackage{mathtools}
+\usepackage[english]{babel}
+\usepackage[utf8]{inputenc}
+\usepackage[numbers]{natbib}
+\usepackage{fancyhdr}
+
+\usepackage{array}
+\usepackage{multirow} % for multi-row cells
+
+\usepackage{algorithm}
+\usepackage{algpseudocode}
+\usepackage{float}
+\usepackage{caption}
+\usepackage{subcaption}
+\usepackage{listings}
+\usepackage{xcolor}
+\usepackage{enumitem}
+\usepackage{url}
+\usepackage{bm}
+\usepackage{tcolorbox}
+\tcbuselibrary{skins,breakable}
+\usepackage{microtype}
+
+%% ── Math shortcuts ──────────────────────────────────────────
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\norm}[1]{\left\lVert#1\right\rVert}
+\newcommand{\Tr}{\mathrm{Tr}}
+\DeclareMathOperator*{\argmin}{arg\,min}
+
+%% ── Hyperref ────────────────────────────────────────────────
+\hypersetup{
+    colorlinks = true,
+    linkcolor  = black,
+    citecolor  = blue!60!black,
+    urlcolor   = blue,
+    pdftitle   = {A Unified Framework for Robust and Fair Self-Supervised Graph Representation Learning},
+    pdfauthor  = {Suraj Natekar},
+}
+
+%% ── Colours ─────────────────────────────────────────────────
+\definecolor{iitdblue}{RGB}{0,83,156}
+
+%% ── Code listing style ──────────────────────────────────────
+\lstset{
+    basicstyle      = \ttfamily\small,
+    keywordstyle    = \color{blue}\bfseries,
+    commentstyle    = \color{gray}\itshape,
+    stringstyle     = \color{red!70!black},
+    numbers         = left,
+    numberstyle     = \tiny\color{gray},
+    numbersep       = 8pt,
+    breaklines      = true,
+    frame           = single,
+    rulecolor       = \color{black!30},
+    backgroundcolor = \color{gray!5},
+    captionpos      = b,
+    aboveskip       = 10pt,
+    belowskip       = 10pt,
+}
+
+ \linespread{1.2}
+
+\pagestyle{fancy}
+\renewcommand{\sectionmark}[1]{\markright{\thesection\ #1}}
+
+\fancyhf{}
+
+\rhead{\fancyplain{}{\thepage}} % predefined ()
+\lhead{\fancyplain{}{\rightmark}} % 1. sectionname, 1.1 subsection name etc
+\cfoot{\textcopyright \text{ } \the\year, \emph{Indian Institute of Technology Delhi}}
+\renewcommand{\footrulewidth}{0.4pt}
+
+\usepackage{subfiles}
+\providecommand{\main}{.} % relative path to master.tex
+\providecommand{\cwd}{.} % path of the current directory wrt master
+
+\begin{document}
+
+
+\pagenumbering{roman}
+\begin{titlepage}
+  \begin{singlespace}          %% keep title page tight
+  \begin{center}
+
+    \vspace*{0.3cm}
+    {\LARGE\bfseries A Unified Framework for Robust and Fair Self-Supervised Graph Representation Learning \par}
+
+    \vspace{1.2cm}
+    {\itshape Thesis submitted by}
+
+    \vspace{0.5cm}
+    {\Large\bfseries Suraj Natekar \\[0.2em] 2024EET2355}
+
+    \vspace{0.9cm}
+    {\itshape under the guidance of}\\[0.3em]
+    {\large\bfseries Prof.\ Sandeep Kumar}\\[0.15em]
+    {\normalsize Indian Institute of Technology Delhi}
+
+    \vspace{0.9cm}
+    {\itshape in partial fulfilment of the requirements\\
+    for the award of the degree of}
+
+    \vspace{0.5cm}
+    {\Large\bfseries Master of Technology}
+
+    \vspace{0.8cm}
+    %% Place your institute logo (iitd_logo.png) in the same folder
+    \includegraphics[width=0.18\textwidth]{iitd_logo.png}
+
+    \vspace{0.5cm}
+    {\large\bfseries Department of Electrical Engineering \\[0.2em]
+    INDIAN INSTITUTE OF TECHNOLOGY DELHI}
+
+    \vspace{0.4cm}
+    {\large June 2026}
+
+  \end{center}
+  \end{singlespace}
+\end{titlepage}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% Non-Content pages
+\input{nonindex/certificate}% Certificate
+\input{nonindex/acknowledgements}% Acknowledgements
+\input{nonindex/abstract}% Abstract
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% Table of contents etc.
+\begin{singlespace}
+\tableofcontents
+\thispagestyle{empty}
+
+\listoftables
+\addcontentsline{toc}{chapter}{LIST OF TABLES}
+\listoffigures
+\addcontentsline{toc}{chapter}{LIST OF FIGURES}
+\end{singlespace}
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\input{nonindex/abbreviations}% Abbreviations
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+\pagebreak
+\clearpage
+
+% The main text will follow from this point so set the page numbering
+% to arabic from here on.
+\pagenumbering{arabic}
+
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% Chapter 1: Introduction
+\input{chapters/ch1_introduction}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% Chapter 2: Literature Review
+\input{chapters/ch2_literature}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% Chapter 3: Background and Problem Formulation
+\input{chapters/ch3_background}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% Chapter 4: Proposed Method: AxiomGNN
+\input{chapters/ch4_method}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% Chapter 5: Experimental Setup and Results
+\input{chapters/ch5_experiments}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% Chapter 6: Conclusion and Future Work
+\input{chapters/ch6_conclusion}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% Bibliography.
+
+\begin{singlespace}
+  \renewcommand{\bibname}{References}
+  \bibliographystyle{unsrtnat}
+  \bibliography{references}
+\end{singlespace}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% Appendices
+\input{chapters/appendices}
+
+\end{document}

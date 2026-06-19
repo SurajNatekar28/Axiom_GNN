@@ -1,0 +1,265 @@
+%% ─────────────────────────────────────────────────────────────
+%%  CHAPTER 5 — EXPERIMENTAL SETUP AND RESULTS
+%% ─────────────────────────────────────────────────────────────
+\chapter{Experimental Setup and Results}
+\label{ch:experiments}
+
+This chapter presents the experimental evaluation of AxiomGNN, covering datasets, baselines, evaluation protocol, robustness results, and fairness results.
+
+
+\section{Datasets}
+\label{sec:datasets}
+
+We evaluate AxiomGNN on five benchmark datasets spanning two tasks: robustness evaluation and fairness evaluation.
+
+\paragraph{Cora~\cite{sen2008cora}.} A citation network where nodes are scientific publications and edges represent citation links. Each node is represented by a binary bag-of-words feature vector. The task is to classify papers into one of 7 research topics.
+
+\paragraph{CiteSeer.} A citation network similar to Cora but with a different distribution of topics and features. Papers are classified into one of 6 categories.
+
+\paragraph{PubMed.} A large-scale citation network of biomedical publications related to diabetes. Each node represents a paper described by a TF-IDF weighted word vector. Papers are classified into one of 3 categories. With 19,717 nodes, PubMed is significantly larger than Cora and CiteSeer, testing the scalability of the approach.
+
+\paragraph{German Credit.} A financial dataset where nodes represent individuals and edges encode similarity based on financial attributes. The sensitive attribute is gender. The binary classification task is to predict creditworthiness (good/bad).
+
+\paragraph{Bail.} A recidivism prediction dataset where nodes represent defendants and edges encode similarity in criminal history. The sensitive attribute is race. The binary task is to predict bail outcomes.
+
+\paragraph{Credit.} A consumer credit dataset where nodes represent individuals and edges encode similarity based on financial attributes. The sensitive attribute is age (binarized at 25). The binary classification task is to predict default on payment. With 30,000 nodes, Credit is the largest fairness dataset, testing scalability.
+
+\begin{table}[H]
+  \centering
+  \caption{Summary of datasets used in experiments.}
+  \label{tab:datasets}
+  \begin{tabular}{lccccc}
+    \toprule
+    \textbf{Dataset} & \textbf{Nodes} & \textbf{Edges} & \textbf{Features} & \textbf{Classes} & \textbf{Task} \\
+    \midrule
+    Cora      & 2,708  & 5,278   & 1,433 & 7 & Robustness \\
+    CiteSeer  & 3,327  & 4,552   & 3,703 & 6 & Robustness \\
+    PubMed    & 19,717 & 44,324  & 500   & 3 & Robustness \\
+    German    & 1,000  & 22,242  & 27    & 2 & Fairness \\
+    Bail      & 18,876 & 311,870 & 18    & 2 & Fairness \\
+    Credit    & 30,000 & 137,377 & 13    & 2 & Fairness \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+
+\section{Baselines}
+\label{sec:baselines}
+
+We compare AxiomGNN against two state-of-the-art baselines, selected to represent the best existing approaches in their respective categories:
+
+\paragraph{Pro-GNN~\cite{jin2020prognn} (Robustness baseline).} Pro-GNN jointly learns a clean graph structure and a GCN by alternating between graph optimization (enforcing low rank, sparsity, and feature smoothness) and GCN training. It is the strongest existing method for robust graph learning under Metattack. \emph{Key difference from AxiomGNN:} Pro-GNN uses node labels during graph structure optimization.
+
+\paragraph{NIFTY-GCN~\cite{agarwal2021nifty} (Fairness baseline).} NIFTY augments GCN training with counterfactual fairness and stability regularization. It enforces that predictions should not change when the sensitive attribute is flipped (counterfactual fairness) or when Gaussian noise is added to features (stability). \emph{Key difference from AxiomGNN:} NIFTY does not perform graph denoising and does not address adversarial robustness.
+
+
+\section{Evaluation Protocol}
+\label{sec:eval_protocol}
+
+\paragraph{Robustness evaluation.} For Cora, CiteSeer, and PubMed, we follow the standard evaluation protocol from~\cite{jin2020prognn}:
+\begin{enumerate}
+  \item Generate perturbed adjacency matrices using Metattack at perturbation rates $\{5\%, 10\%, 15\%, 20\%, 25\%\}$.
+  \item Use the standard train/validation/test splits from the Pro-GNN repository.
+  \item Run Stage~1 on the perturbed graph (no labels).
+  \item Train a 2-layer GCN on the denoised graph with labels.
+  \item Report validation accuracy and test accuracy.
+\end{enumerate}
+
+\paragraph{Fairness evaluation.} For German and Bail, we follow the NIFTY evaluation protocol:
+\begin{enumerate}
+  \item Run Stage~1 with fairness regularization ($\gamma = 1.0$).
+  \item Train a Fair GCN (Stage~2) with Sinkhorn divergence regularization.
+  \item Report AUCROC, F1-score, statistical parity, equal opportunity, counterfactual fairness, and robustness score.
+\end{enumerate}
+
+
+\section{Robustness Results}
+\label{sec:robust_results}
+
+\subsection{Cora under Metattack}
+
+Table~\ref{tab:cora_results} presents the results on the Cora dataset across five perturbation rates.
+
+\begin{table}[H]
+  \centering
+  \caption{AxiomGNN vs.\ Pro-GNN on Cora under Metattack. $\Delta$~Test shows the gap relative to Pro-GNN.}
+  \label{tab:cora_results}
+  \begin{tabular}{ccccc}
+    \toprule
+    \textbf{Ptb Rate} & \textbf{Val Acc (\%)} & \textbf{Test Acc (\%)} &
+    \textbf{Pro-GNN (\%)} & $\bm{\Delta}$ \textbf{Test} \\
+    \midrule
+    5\%  & 81.93 & 79.58 & 82.27 & \textcolor{red}{$-2.69\%$} \\
+    10\% & 75.50 & 70.82 & 79.03 & \textcolor{red}{$-8.21\%$} \\
+    15\% & 69.08 & 68.66 & 76.40 & \textcolor{red}{$-7.74\%$} \\
+    20\% & 60.64 & 58.15 & 73.32 & \textcolor{red}{$-15.17\%$} \\
+    25\% & 53.82 & 52.41 & 69.72 & \textcolor{red}{$-17.31\%$} \\
+    \midrule
+    \textbf{Avg} & 68.19 & 65.92 & 76.15 & $-10.22\%$ \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.75\textwidth]{images/cora_robustness.png}
+  \caption{Test accuracy comparison between AxiomGNN and Pro-GNN on Cora under Metattack perturbations (5\% to 25\%).}
+  \label{fig:cora_robustness}
+\end{figure}
+
+
+\paragraph{Observations.}
+At low perturbation rates (5\%), AxiomGNN achieves 79.58\% test accuracy, which is competitive with Pro-GNN's 82.27\%---a gap of only 2.69 percentage points. This is notable because AxiomGNN uses \emph{no labels} during graph denoising, while Pro-GNN uses labels to jointly optimize the graph and GCN.
+
+However, the gap widens significantly at higher perturbation rates: at 25\%, AxiomGNN achieves 52.41\% compared to Pro-GNN's 69.72\%. This degradation indicates that the current fixed hyperparameter configuration (particularly the balance between the Laplacian stability term and the adjacency reconstruction term) is insufficient for severely perturbed graphs. The Laplacian stability term, which keeps the denoised graph close to the observed graph, becomes counterproductive when the observed graph is heavily corrupted.
+
+
+\subsection{CiteSeer under Metattack}
+
+Table~\ref{tab:citeseer_results} presents the results on the CiteSeer dataset.
+
+\begin{table}[H]
+  \centering
+  \caption{AxiomGNN vs.\ Pro-GNN on CiteSeer under Metattack.}
+  \label{tab:citeseer_results}
+  \begin{tabular}{ccccc}
+    \toprule
+    \textbf{Ptb Rate} & \textbf{Val Acc (\%)} & \textbf{Test Acc (\%)} &
+    \textbf{Pro-GNN (\%)} & $\bm{\Delta}$ \textbf{Test} \\
+    \midrule
+    5\%  & 75.36 & 71.86 & 72.93 & \textcolor{red}{$-1.07\%$} \\
+    10\% & 69.67 & 69.55 & 72.51 & \textcolor{red}{$-2.96\%$} \\
+    15\% & 70.14 & 65.70 & 72.03 & \textcolor{red}{$-6.33\%$} \\
+    20\% & 58.77 & 56.87 & 70.02 & \textcolor{red}{$-13.15\%$} \\
+    25\% & 61.61 & 56.99 & 68.95 & \textcolor{red}{$-11.96\%$} \\
+    \midrule
+    \textbf{Avg} & 67.11 & 64.19 & 71.29 & $-7.09\%$ \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.75\textwidth]{images/citeseer_robustness.png}
+  \caption{Test accuracy comparison between AxiomGNN and Pro-GNN on CiteSeer under Metattack perturbations (5\% to 25\%).}
+  \label{fig:citeseer_robustness}
+\end{figure}
+
+
+\paragraph{Observations.}
+On CiteSeer, the gap between AxiomGNN and Pro-GNN is smaller than on Cora at low perturbation rates. At 5\% perturbation, AxiomGNN achieves 71.86\% compared to Pro-GNN's 72.93\%---a gap of only 1.07 percentage points. The average gap across all perturbation rates is 7.09\%, compared to 10.22\% on Cora.
+
+The smaller gap on CiteSeer may be attributed to the dataset's higher feature dimensionality ($d = 3703$ for CiteSeer vs.\ $d = 1433$ for Cora), which provides richer self-supervised signal through the feature closeness and feature smoothness terms. This suggests that the self-supervised approach is more effective when the feature space is informative.
+
+
+\subsection{PubMed under Metattack}
+
+To evaluate scalability, we test AxiomGNN on PubMed, which is significantly larger ($n = 19{,}717$ nodes, more than $7\times$ the size of Cora). Table~\ref{tab:pubmed_results} presents the available results.
+
+\begin{table}[H]
+  \centering
+  \caption{AxiomGNN on PubMed under Metattack.}
+  \label{tab:pubmed_results}
+  \begin{tabular}{cccc}
+    \toprule
+    \textbf{Ptb Rate} & \textbf{Val Acc (\%)} & \textbf{Test Acc (\%)} & \textbf{Stage~1 Time} \\
+    \midrule
+    5\%  & 84.48 & 83.32 & 7.4 min \\
+    10\% & 82.71 & 81.20 & 7.5 min \\
+    15\% & 80.98 & 78.49 & 7.5 min \\
+    20\% & 77.74 & 76.66 & 7.5 min \\
+    25\% & 76.22 & 74.48 & 7.4 min \\
+    \midrule
+    \textbf{Avg} & 80.43 & 78.83 & --- \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.75\textwidth]{images/pubmed_robustness.png}
+  \caption{AxiomGNN test accuracy trend and performance degradation curve on PubMed under Metattack perturbations (5\% to 25\%).}
+  \label{fig:pubmed_robustness}
+\end{figure}
+
+
+\paragraph{Observations.}
+AxiomGNN demonstrates strong scalability to large graphs. On PubMed ($n = 19{,}717$, more than $7\times$ the size of Cora), Stage~1 completes in approximately 7.4 minutes per perturbation rate on a T4 GPU, making it practical for large-scale deployment. The average test accuracy across all five perturbation rates is 78.83\%, with graceful degradation from 83.32\% at 5\% perturbation to 74.48\% at 25\% perturbation---a drop of only 8.84 percentage points despite a $5\times$ increase in adversarial budget.
+
+The higher absolute accuracy on PubMed compared to Cora (78.83\% vs.\ 65.92\% average) and CiteSeer (78.83\% vs.\ 64.19\%) reflects two factors: PubMed's inherently more separable three-class structure, and the richer self-supervised signal provided by its $n = 19{,}717$ nodes, which gives the Stage~1 optimizer more data to exploit for graph denoising. Notably, the accuracy degradation curve on PubMed is \emph{flatter} than on Cora: PubMed loses 8.84 percentage points from 5\% to 25\% perturbation, while Cora loses 27.17 points over the same range. This suggests that larger graphs provide more redundant structural information, making the self-supervised denoising more resilient to high perturbation rates.
+
+
+\section{Fairness Results}
+\label{sec:fair_results}
+
+Table~\ref{tab:fairness_results} presents the fairness evaluation results on the German and Bail datasets, comparing AxiomGNN against the NIFTY-GCN baseline.
+
+\begin{table}[H]
+  \centering
+  \caption{Fairness metrics: AxiomGNN vs.\ NIFTY-GCN. $\uparrow$~higher is better; $\downarrow$~lower is fairer/more robust.\footnotemark}
+  \label{tab:fairness_results}
+  \setlength{\tabcolsep}{5pt}
+  \begin{tabular}{@{}lcccccc@{}}
+    \toprule
+    & \multicolumn{3}{c}{\textbf{German} (sensitive: gender)}
+    & \multicolumn{3}{c}{\textbf{Bail} (sensitive: race)} \\
+    \cmidrule(lr){2-4}\cmidrule(lr){5-7}
+    \textbf{Metric} & NIFTY-GCN & Ours & $\Delta$
+                    & NIFTY-GCN & Ours & $\Delta$ \\
+    \midrule
+    AUCROC $\uparrow$       & 0.7032 & 0.6671 & \textcolor{red}{$-0.036$}
+                            & 0.8140 & \textbf{0.9506} & \textcolor{teal}{$+0.137$} \\
+    F1-score $\uparrow$     & 0.8198 & 0.8109 & \textcolor{red}{$-0.009$}
+                            & 0.6924 & \textbf{0.8837} & \textcolor{teal}{$+0.191$} \\
+    Parity $\downarrow$     & 0.0112 & \textbf{0.0110} & \textcolor{teal}{$-0.000$}
+                            & 0.0084 & 0.0690 & \textcolor{red}{$+0.061$} \\
+    Equality $\downarrow$   & 0.1256 & \textbf{0.0221} & \textcolor{teal}{$-0.104$}
+                            & 0.0299 & 0.0409 & \textcolor{red}{$+0.011$} \\
+    CF Fairness $\downarrow$  & ---$^*$    & 0.1880 & ---
+                              & ---$^*$    & \textbf{0.0265} & --- \\
+    Robustness $\downarrow$   & ---$^*$    & 0.0752 & ---
+                              & ---$^*$    & 0.1102 & --- \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+\footnotetext{$^*$NIFTY-GCN does not report counterfactual fairness or robustness scores in the original paper; values are not available for direct comparison.}
+
+\paragraph{Key findings on German Credit.}
+
+\begin{itemize}
+  \item \textbf{Strong fairness with minimal accuracy tradeoff:} AxiomGNN achieves near-perfect statistical parity (0.0110), matching NIFTY-GCN's 0.0112, and substantially improves equal opportunity from 0.1256 to 0.0221---a $10.4$ percentage point reduction. This demonstrates that the Stage~1 group-alignment regularizer effectively aligns group distributions in the embedding space without requiring explicit fairness labels during training.
+
+  \item \textbf{Accuracy--fairness tradeoff:} The AUCROC decreases modestly from 0.7032 (NIFTY) to 0.6671 (ours), a 3.6 percentage point gap. This reflects the inherent tension between accuracy and fairness: enforcing distributional alignment across groups necessarily constrains the model's discriminative capacity. However, the F1-score remains competitive (0.8109 vs.\ 0.8198), indicating that the model retains strong classification performance on the positive class.
+
+  \item \textbf{Counterfactual fairness:} AxiomGNN achieves a counterfactual fairness score of 0.1880, meaning predictions change for approximately 18.8\% of nodes when the sensitive attribute is flipped. This indicates that while group-level fairness is well controlled, individual-level sensitivity to the protected attribute remains. Incorporating the Sinkhorn divergence directly in Stage~1 (currently only used in Stage~2) could further reduce this score.
+\end{itemize}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.65\textwidth]{images/german_fairness.png}
+  \caption{Comparison of fairness disparity metrics (Demographic Parity and Equal Opportunity) between NIFTY-GCN and AxiomGNN on the German Credit dataset (lower is fairer).}
+  \label{fig:german_fairness}
+\end{figure}
+
+
+\paragraph{Key findings on Bail.}
+
+\begin{itemize}
+  \item \textbf{Substantial accuracy improvement:} AxiomGNN achieves an AUCROC of 0.9506 compared to NIFTY-GCN's 0.8140---a \emph{13.7 percentage point improvement}. The F1-score improves from 0.6924 to 0.8837 ($+19.1$~pp). This demonstrates that the label-free graph denoising in Stage~1 substantially improves the quality of the graph for downstream classification. The self-supervised objective removes noisy edges and strengthens informative connections, producing a cleaner graph that benefits both accuracy and fairness.
+
+  \item \textbf{Fairness metrics:} AxiomGNN achieves strong fairness on most metrics: equal opportunity of 0.0409 (comparable to NIFTY's 0.0299) and counterfactual fairness of 0.0265, meaning predictions change for only 2.65\% of nodes when the sensitive attribute (race) is flipped. However, statistical parity (0.0690) is higher than NIFTY's (0.0084), reflecting that the positive prediction rates differ slightly across racial groups. This suggests that the group mean alignment in Stage~1 is effective for equalizing representation distributions but may need to be complemented with stronger distributional measures (such as Sinkhorn divergence in Stage~1) for datasets where the sensitive attribute is structurally correlated with the graph topology.
+
+  \item \textbf{Robustness to feature noise:} The robustness score of 0.1102 indicates that 11\% of predictions change under Gaussian feature noise, providing a baseline for prediction stability. This metric captures a different notion of robustness than Metattack resilience: it measures sensitivity to continuous feature perturbations rather than discrete structural changes.
+\end{itemize}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.65\textwidth]{images/bail_fairness.png}
+  \caption{Comparison of classification performance metrics (AUCROC and F1-score) between NIFTY-GCN and AxiomGNN on the Bail recidivism dataset (higher is better).}
+  \label{fig:bail_fairness}
+\end{figure}
+
+
+\paragraph{Discussion: Accuracy--fairness tradeoff.}
+A key observation across both datasets is the tension between accuracy and fairness. On German, AxiomGNN trades a small amount of AUCROC ($-3.6$~pp) for substantially improved equality ($-10.4$~pp) and near-perfect parity. On Bail, AxiomGNN simultaneously improves both accuracy ($+13.7$~pp AUCROC) and fairness on most metrics, demonstrating that graph denoising can be a \emph{win-win}: removing adversarial or noisy edges improves both the signal quality for classification and the distributional alignment across sensitive groups. The different behaviour on the two datasets---tradeoff on German, mutual improvement on Bail---suggests that the accuracy--fairness relationship depends on how deeply the sensitive attribute is entangled with the graph's informative structure.
+

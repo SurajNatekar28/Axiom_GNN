@@ -1,0 +1,163 @@
+%% â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+%%  CHAPTER 3 â€” BACKGROUND AND PROBLEM FORMULATION
+%% â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+\chapter{Background and Problem Formulation}
+\label{ch:background}
+
+This chapter provides the mathematical foundations required to understand the proposed method. We introduce graph notation, the properties of the graph Laplacian, the GCN architecture, adversarial attacks on graphs, fairness metrics, and the formal problem formulation.
+
+
+\section{Graph Notation}
+\label{sec:notation}
+
+Let $\mathcal{G} = (V, E)$ denote an undirected graph with node set $V = \{v_1, v_2, \ldots, v_n\}$ and edge set $E \subseteq V \times V$. The graph is described by the following matrices:
+
+\begin{itemize}
+  \item \textbf{Adjacency matrix} $A \in \{0,1\}^{n \times n}$: $A_{ij} = 1$ if $(v_i, v_j) \in E$, and $A_{ij} = 0$ otherwise. For undirected graphs, $A = A^\top$.
+
+  \item \textbf{Degree matrix} $D \in \R^{n \times n}$: a diagonal matrix with $D_{ii} = \sum_{j=1}^{n} A_{ij}$, representing the number of edges incident to node $v_i$.
+
+  \item \textbf{Combinatorial graph Laplacian} $L = D - A$: a symmetric positive semi-definite matrix that encodes the graph structure.
+
+  \item \textbf{Node feature matrix} $X \in \R^{n \times d}$: each row $X_i \in \R^d$ is the $d$-dimensional feature vector of node $v_i$.
+
+  \item \textbf{Label vector} $y \in \{1, 2, \ldots, k\}^n$: the class labels of the nodes, where $k$ is the number of classes. In the semi-supervised setting, labels are available only for a small subset of nodes.
+\end{itemize}
+
+
+\section{Graph Laplacian Properties}
+\label{sec:laplacian_properties}
+
+The combinatorial graph Laplacian $L = D - A$ possesses several important properties that are central to our optimization framework~\cite{chung1997spectral}:
+
+\begin{enumerate}
+  \item \textbf{Symmetry:} $L = L^\top$ for undirected graphs.
+
+  \item \textbf{Positive semi-definiteness:} $L \succeq 0$, i.e., $\mathbf{x}^\top L \mathbf{x} \geq 0$ for all $\mathbf{x} \in \R^n$. This is because $\mathbf{x}^\top L \mathbf{x} = \frac{1}{2}\sum_{i,j} A_{ij}(x_i - x_j)^2 \geq 0$.
+
+  \item \textbf{Zero row-sums:} $L \mathbf{1} = \mathbf{0}$, since the $i$-th row sum is $D_{ii} - \sum_j A_{ij} = 0$. Consequently, $\lambda_1 = 0$ is always an eigenvalue with eigenvector $\mathbf{1}$.
+
+  \item \textbf{Graph smoothness:} The quadratic form $\Tr(F^\top L F) = \sum_{(i,j) \in E} A_{ij} \|F_i - F_j\|^2$ measures the \emph{smoothness} of the signal $F$ over the graph---it is small when connected nodes have similar embeddings.
+\end{enumerate}
+
+The Laplacian's properties have direct implications for graph signal processing. The positive semi-definiteness ensures that the eigenvalues $\lambda_1 \leq \lambda_2 \leq \cdots \leq \lambda_n$ form a non-negative spectrum, which can be interpreted as graph frequencies: $\lambda_1 = 0$ corresponds to the constant (DC) component, while larger eigenvalues correspond to higher-frequency oscillations over the graph. The smoothness property $\Tr(F^\top L F) = \sum_{(i,j) \in E} A_{ij} \|F_i - F_j\|^2$ is particularly central to our framework---it provides a self-supervised measure of how well a signal $F$ aligns with the graph structure. When this quantity is small, connected nodes have similar representations, which is the fundamental assumption underlying message-passing GNNs. Our Stage~1 objective directly minimizes this smoothness term, using it as a self-supervised proxy for graph quality.
+
+The positive semi-definiteness and zero row-sum properties are \emph{structural constraints} that any valid graph Laplacian must satisfy. Our optimization framework is designed to maintain these constraints at every iteration.
+
+
+\section{Graph Convolutional Network}
+\label{sec:gcn_background}
+
+The Graph Convolutional Network (GCN)~\cite{kipf2017gcn} performs semi-supervised node classification by applying a first-order approximation of Chebyshev polynomial spectral filters~\cite{defferrard2016chebnet}. The propagation rule for a single GCN layer is:
+\begin{equation}
+  H^{(\ell+1)} = \sigma\!\left(\hat{A}\, H^{(\ell)}\, W^{(\ell)}\right),
+  \label{eq:gcn_layer}
+\end{equation}
+where:
+\begin{itemize}
+  \item $\hat{A} = \tilde{D}^{-1/2}(A + I)\tilde{D}^{-1/2}$ is the symmetrically normalized adjacency matrix with added self-loops, where $\tilde{D}$ is the degree matrix of $(A + I)$, i.e., $\tilde{D}_{ii} = 1 + \sum_j A_{ij}$. The self-loops ensure that each node's own features are included in the aggregation.
+  \item $H^{(\ell)} \in \R^{n \times d_\ell}$ is the matrix of hidden representations at layer $\ell$, with $H^{(0)} = X$.
+  \item $W^{(\ell)} \in \R^{d_\ell \times d_{\ell+1}}$ is the learnable weight matrix at layer $\ell$.
+  \item $\sigma(\cdot)$ is a nonlinear activation function, typically ReLU.
+\end{itemize}
+
+A standard two-layer GCN for $k$-class node classification computes:
+\begin{equation}
+  Z = \text{softmax}\!\left(\hat{A}\, \sigma\!\left(\hat{A}\, X\, W^{(0)}\right) W^{(1)}\right),
+  \label{eq:gcn_2layer}
+\end{equation}
+where $W^{(0)} \in \R^{d \times h}$, $W^{(1)} \in \R^{h \times k}$, and $h$ is the hidden dimension. The model is trained by minimizing the cross-entropy loss on the labelled nodes.
+
+The GCN's reliance on the adjacency matrix $A$ for feature aggregation is both its strength and its Achilles' heel. On clean graphs, the neighbourhood aggregation effectively performs a low-pass filtering operation, smoothing node features along edges and enabling the network to leverage graph homophily (the tendency of connected nodes to share labels). However, this same mechanism makes GCNs vulnerable to adversarial perturbations: if an attacker adds edges between nodes of different classes or removes edges between nodes of the same class, the aggregation will mix features from dissimilar nodes, producing noisy representations that degrade classification accuracy. This vulnerability motivates the graph denoising approach taken by AxiomGNN: rather than making the GCN itself robust, we clean the adjacency matrix \emph{before} it is used for aggregation.
+
+The GCN's propagation rule~\eqref{eq:gcn_layer} makes it clear that the model's predictions depend critically on the adjacency matrix $A$: if $A$ is adversarially perturbed, the aggregated messages will contain misleading information, directly degrading classification performance.
+
+
+\section{Adversarial Attacks on Graphs}
+\label{sec:attacks}
+
+Adversarial attacks on graphs aim to degrade GNN performance by modifying the graph structure (adding or removing edges) or node features. We focus on \emph{structural} attacks, specifically the Metattack algorithm~\cite{zugner2019meta}.
+
+\paragraph{Metattack.} Metattack is a \emph{global poisoning attack} that modifies the graph structure before the GNN is trained. It formulates the attack as a bi-level optimization problem:
+\begin{equation}
+  \max_{\tilde{A}} \;\; \mathcal{L}_{\text{attack}}(f_{\theta^*(\tilde{A})}(\tilde{A}, X)),
+  \quad \text{s.t.} \quad \theta^* = \argmin_\theta \mathcal{L}_{\text{train}}(f_\theta(\tilde{A}, X)),
+  \label{eq:metattack}
+\end{equation}
+where $\tilde{A}$ is the perturbed adjacency matrix, $f_\theta$ is a surrogate GCN, $\mathcal{L}_{\text{attack}}$ is the attack loss (cross-entropy on unlabeled/test nodes), and $\mathcal{L}_{\text{train}}$ is the training loss. The attack uses meta-gradients $\nabla_{\tilde{A}} \mathcal{L}_{\text{attack}}$ to greedily select the most damaging edge modifications, subject to a budget constraint $\|\tilde{A} - A\|_0 \leq \Delta$.
+
+The perturbation rate is defined as $\text{ptb} = \Delta / |E|$, where $|E|$ is the number of edges in the original graph. We evaluate at perturbation rates of 5\%, 10\%, 15\%, 20\%, and 25\%.
+
+The devastating effect of Metattack is illustrated by the GRACE baseline: on Cora, accuracy drops from 82\% (clean) to approximately 33\% at a 5\% perturbation rate, and remains severely degraded at higher perturbation levels. This dramatic vulnerability of self-supervised GNN methods to structural attacks motivates the need for graph denoising before GNN training.
+
+The severity of Metattack's impact stems from its use of meta-learning: rather than randomly perturbing edges, Metattack identifies the \emph{most damaging} edge modifications by computing meta-gradients through the entire GCN training procedure. This makes it a strong worst-case adversary---if a defence can withstand Metattack, it is likely to withstand weaker attacks as well. The global nature of the attack (modifying edges anywhere in the graph, not just around specific target nodes) makes it particularly challenging for local defences. AxiomGNN addresses this by performing \emph{global} graph denoising: the Stage~1 objective considers all edges simultaneously, optimizing over the entire edge-weight vector $\omega$ to produce a globally consistent denoised graph.
+
+
+\section{Graph Fairness Metrics}
+\label{sec:fairness_metrics}
+
+We evaluate fairness using four complementary metrics, following the framework established by~\cite{agarwal2021nifty}:
+
+\paragraph{Statistical Parity (SP).}
+Statistical parity measures whether the positive prediction rate is equal across sensitive groups:
+\begin{equation}
+  \Delta_{\text{SP}} = \left| P(\hat{Y} = 1 \mid S = 0) - P(\hat{Y} = 1 \mid S = 1) \right|.
+  \label{eq:stat_parity}
+\end{equation}
+A value of $\Delta_{\text{SP}} = 0$ indicates perfect statistical parity. Lower values are fairer.
+
+\paragraph{Equal Opportunity (EO).}
+Equal opportunity measures whether the true positive rate is equal across sensitive groups:
+\begin{equation}
+  \Delta_{\text{EO}} = \left| P(\hat{Y} = 1 \mid Y = 1, S = 0) - P(\hat{Y} = 1 \mid Y = 1, S = 1) \right|.
+  \label{eq:equal_opp}
+\end{equation}
+This metric focuses on fairness among the qualified individuals (those with $Y = 1$).
+
+\paragraph{Counterfactual Fairness (CF).}
+Counterfactual fairness measures the fraction of predictions that change when the sensitive attribute is flipped:
+\begin{equation}
+  \text{CF} = 1 - P(\hat{Y} = \hat{Y}_{\text{cf}}),
+  \label{eq:cf}
+\end{equation}
+where $\hat{Y}_{\text{cf}}$ is the prediction under the counterfactual sensitive attribute $S' = 1 - S$. A value of $\text{CF} = 0$ indicates perfect counterfactual fairness.
+
+\paragraph{Robustness Score.}
+The robustness score measures prediction stability under Gaussian feature noise:
+\begin{equation}
+  \text{Rob} = P(\hat{Y} \neq \hat{Y}_{\epsilon}), \quad \epsilon \sim \mathcal{N}(0, \sigma^2 I),
+  \label{eq:robustness}
+\end{equation}
+where $\hat{Y}_{\epsilon}$ is the prediction when Gaussian noise $\epsilon$ with standard deviation $\sigma = 1.0$ is added to the node features. Lower values indicate more robust predictions.
+
+These four metrics capture complementary aspects of fairness. Statistical parity and equal opportunity are \emph{group-level} metrics that measure aggregate disparities between sensitive groups, while counterfactual fairness is an \emph{individual-level} metric that asks whether each individual's prediction would change if their sensitive attribute were different. The robustness score measures a related but distinct property: stability under random feature noise, which serves as a proxy for the model's sensitivity to small input perturbations. Together, these metrics provide a comprehensive picture of a model's fairness profile. In the context of graph learning, achieving these metrics is particularly challenging because the graph structure itself may encode sensitive information---for example, homophily with respect to race or gender---which can leak into node representations through the message-passing mechanism even when the sensitive attribute is not explicitly used as an input feature.
+
+
+\section{Problem Formulation}
+\label{sec:formulation}
+
+We now formally state the problem that this thesis addresses.
+
+\begin{tcolorbox}[colback=gray!8,colframe=gray!50,sharp corners,title=Problem Formulation]
+\textbf{Given:}
+\begin{itemize}
+  \item Node feature matrix $X \in \R^{n \times d}$
+  \item Perturbed adjacency matrix $\tilde{A} \in \{0,1\}^{n \times n}$ (possibly attacked by Metattack)
+  \item (Optional) Sensitive attribute vector $s \in \{0,1\}^n$
+\end{itemize}
+
+\textbf{Stage 1 --- Self-Supervised Graph Denoising (no labels):}
+\begin{equation}
+  \min_{F, \omega} \; \mathcal{L}_{\text{robust}}(F, \omega) + \gamma \|\mu_0(F) - \mu_1(F)\|_2^2
+  \label{eq:problem}
+\end{equation}
+where $\mathcal{L}_{\text{robust}}$ combines five self-supervised terms and $\gamma \geq 0$ controls the fairness--accuracy tradeoff.
+
+\textbf{Output:} Denoised adjacency $A^* = D - L(\omega)$ and learned embeddings $F$.
+
+\textbf{Stage 2 --- Supervised Downstream Task:} Train a GCN on $(A^*, X, y)$ with optional Sinkhorn fairness regularization.
+\end{tcolorbox}
+
+The separation of concerns between Stage~1 (self-supervised, label-free) and Stage~2 (supervised, task-specific) is a key design principle. The denoised graph $A^*$ produced by Stage~1 can be used as input to \emph{any} downstream GNN task---node classification, link prediction, community detection---without re-running the expensive graph denoising optimization.
+
+

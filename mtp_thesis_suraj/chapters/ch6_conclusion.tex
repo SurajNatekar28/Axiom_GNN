@@ -1,0 +1,46 @@
+%% â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+%%  CHAPTER 6 â€” CONCLUSION AND FUTURE WORK
+%% â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+\chapter{Conclusion and Future Work}
+\label{ch:conclusion}
+
+
+\section{Conclusion}
+\label{sec:conclusion}
+
+This thesis addressed two fundamental challenges in Graph Neural Networks: robustness to adversarial structural perturbations and fairness with respect to sensitive attributes. While existing methods treat these problems independently and typically require labelled data for graph defence, we demonstrated that a unified, self-supervised approach can address both challenges simultaneously.
+
+We proposed AxiomGNN, a two-stage framework for robust and fair graph representation learning. Stage~1 formulates graph denoising as a self-supervised optimization problem over five complementary terms---feature closeness, embedding smoothness, feature smoothness, adjacency reconstruction, and Laplacian stability---none of which requires node labels. A structural reduction via the Laplacian--adjacency constraint $A^* = D - L(\omega)$ reduces the optimization from three variables to two, halving memory requirements. When sensitive attributes are available, a group-alignment fairness regularizer is injected into the same optimization loop, achieving joint robustness and fairness optimization.
+
+The experimental evaluation on five benchmark datasets yields four main findings. First, AxiomGNN achieves competitive robustness to Metattack perturbations: at 5\% perturbation on Cora, it achieves 79.58\% accuracy compared to Pro-GNN's 82.27\%, despite using no labels during graph denoising. On CiteSeer, the gap is even smaller (71.86\% vs.\ 72.93\%). Second, AxiomGNN scales to large graphs: on PubMed ($n = 19{,}717$), it achieves 83.32\% test accuracy at 5\% perturbation and degrades gracefully to 74.48\% at 25\%, demonstrating that the self-supervised denoising approach remains effective and scalable on graphs more than $7\times$ larger than Cora. Third, AxiomGNN achieves substantially improved fairness: on German Credit, strong fairness is achieved with near-perfect statistical parity (0.0110) and a $10.4$ percentage point improvement in equal opportunity over NIFTY-GCN, and on Bail, both AUCROC ($+13.7$~pp) and F1-score ($+19.1$~pp) improve substantially over NIFTY-GCN while maintaining competitive fairness metrics. Fourth, the self-supervised denoised graph can serve as a general-purpose input to any downstream GNN task, providing a reusable preprocessing step.
+
+
+\section{Future Work}
+\label{sec:future}
+
+Several promising directions emerge from this work:
+
+\begin{enumerate}
+  \item \textbf{Improving high-perturbation robustness.}
+  The most immediate priority is closing the performance gap at high perturbation rates (20--25\%). An adaptive weighting scheme for the Laplacian stability term---where the weight decreases as the detected perturbation level increases---would allow the optimizer to deviate further from severely corrupted input graphs. Learnable per-term weights, optimized via meta-learning, could automate this balance.
+
+  \item \textbf{Sinkhorn divergence in Stage~1.}
+  The current Stage~1 fairness regularization uses group mean alignment ($\|\mu_0 - \mu_1\|_2^2$), which is a first-order distributional measure. Replacing this with the Sinkhorn divergence, which captures higher-order distributional differences via optimal transport, could improve fairness, particularly on datasets where the group distributions have different shapes (e.g., Bail). The challenge is managing the computational overhead of the Sinkhorn iterations within the already expensive Stage~1 loop.
+
+  \item \textbf{Evaluation on even larger datasets.}
+  While AxiomGNN has been successfully evaluated on PubMed ($n = 19{,}717$), scaling to even larger graphs such as Reddit ($n = 232{,}965$) and ogbn-arxiv ($n = 169{,}343$) remains an open challenge. The dense $n \times n$ matrix operations in Stage~1 required CPU computation for PubMed ($\sim$3 hours per perturbation rate). Scaling further will require stochastic or mini-batch approximations to the $O(n^2 d)$ gradient computations, possibly leveraging sampling strategies from GraphSAGE~\cite{hamilton2017graphsage}.
+
+  \item \textbf{Scalability via sparse approximation.}
+  The dense $FF^\top$ computation is the primary scalability bottleneck. Replacing it with a sparse approximation based on $k$-nearest neighbours in the embedding space, or using Nystr\"{o}m approximation for low-rank matrices, could reduce the per-iteration cost to $O(n \cdot k \cdot d)$.
+
+  \item \textbf{Publication and open-source release.}
+  We plan to submit this work to a top-tier venue (NeurIPS, ICML, or AAAI) and release the full codebase, pre-computed perturbed graphs, and trained models as an open-source package to facilitate reproducibility and further research.
+\end{enumerate}
+
+
+\section{Concluding Remarks}
+\label{sec:concluding}
+
+The central claim of this thesis is that \emph{self-supervised graph denoising provides a principled and effective foundation for building GNNs that are simultaneously robust to structural attacks and fair with respect to sensitive attributes}. The AxiomGNN framework demonstrates that this is achievable in practice: the five-term self-supervised objective, combined with the Laplacian--adjacency constraint and group-alignment regularization, produces denoised graphs and fair embeddings that support competitive downstream classification---all without requiring labels during the expensive graph reconstruction stage.
+
+As GNNs are increasingly deployed in high-stakes decision-making systems, ensuring that they are both robust and fair is not merely a technical desideratum but an ethical imperative. We hope that AxiomGNN provides a useful step toward this goal.

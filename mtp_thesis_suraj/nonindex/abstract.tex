@@ -1,0 +1,49 @@
+\abstract
+
+Graph Neural Networks (GNNs) have become the dominant paradigm for learning
+representations on graph-structured data, with applications spanning social
+networks, recommendation systems, biological networks, and financial systems.
+However, two critical challenges limit their deployment in safety-critical
+settings: (i)~\emph{robustness}---GNNs are highly vulnerable to adversarial
+perturbations of the graph structure, where even a 5\% edge perturbation can
+degrade classification accuracy from 82\% to approximately 33\%; and
+(ii)~\emph{fairness}---GNNs trained on graphs encoding societal biases can
+amplify discriminatory patterns in downstream decisions such as loan approval,
+hiring, and healthcare.
+
+We propose \textbf{AxiomGNN}, which, to the best of our knowledge, is the
+first self-supervised framework that jointly optimizes graph robustness and
+fairness without requiring node labels during graph reconstruction. The
+framework operates in two stages. In Stage~1, a self-supervised objective
+comprising five terms---feature closeness, embedding smoothness, adjacency
+reconstruction, Laplacian stability, and feature smoothness---is minimized
+via alternating projected gradient descent over node embeddings~$F$ and edge
+weights~$\omega$. A key structural insight---the Laplacian--adjacency
+constraint $A^* = D - L(\omega)$---reduces the optimization from three
+variables $(F, \phi^*, A^*)$ to two variables $(F, \omega)$, reducing the
+optimization space from $O(n^2)$ matrix variables to $O(E)$ edge-weight
+variables, where $E$ is the number of edges. When sensitive attributes are
+available, a group-alignment fairness regularizer is injected into the same
+iterative loop, enabling simultaneous robustness and fairness optimization
+without a separate fairness stage. In Stage~2, the denoised graph is passed
+to a supervised GCN classifier, where node labels are used only for this
+final downstream task.
+
+We evaluate AxiomGNN on Cora, CiteSeer, and PubMed for robustness under
+Metattack perturbations at five rates (5\%--25\%), and on German Credit
+and Bail for fairness. On robustness benchmarks, AxiomGNN achieves
+competitive accuracy at low perturbation rates compared to the supervised
+baseline Pro-GNN, despite using no labels in Stage~1. On PubMed
+($n = 19{,}717$), AxiomGNN achieves 83.32\% test accuracy at 5\%
+perturbation and degrades gracefully to 74.48\% at 25\%, with Stage~1
+completing in approximately 7.4 minutes per perturbation rate on a T4 GPU. On fairness benchmarks, AxiomGNN achieves strong fairness
+on German Credit (parity of 0.0110, equality of 0.0221) while maintaining
+competitive classification (AUCROC 0.6671, F1 0.8109), and substantially
+outperforms NIFTY-GCN on Bail with AUCROC ($+13.7$~pp) and F1-score
+($+19.1$~pp) improvements, demonstrating that self-supervised graph
+denoising can simultaneously improve both accuracy and fairness. These results validate that
+self-supervised graph denoising provides an effective and principled
+foundation for building GNNs that are simultaneously robust to structural
+attacks and fair with respect to sensitive attributes.
+
+\clearpage

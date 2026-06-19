@@ -1,0 +1,699 @@
+\documentclass[12pt,a4paper]{article}
+
+% ── packages ──────────────────────────────────────────────────────────────────
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{mathtools}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{xcolor}
+\usepackage{hyperref}
+\usepackage{algorithm}
+\usepackage{algpseudocode}
+\usepackage{graphicx}
+\usepackage{caption}
+\usepackage{subcaption}
+\usepackage{setspace}
+\usepackage{parskip}
+\usepackage{titlesec}
+\usepackage{fancyhdr}
+\usepackage{tcolorbox}
+\tcbuselibrary{skins,breakable}
+
+% ── colours ───────────────────────────────────────────────────────────────────
+\definecolor{iitdblue}{RGB}{0,83,156}
+\definecolor{noveltybox}{RGB}{240,248,255}
+\definecolor{noveltyframe}{RGB}{0,83,156}
+
+% ── hyperref ──────────────────────────────────────────────────────────────────
+\hypersetup{colorlinks=true, linkcolor=iitdblue, citecolor=iitdblue,
+            urlcolor=iitdblue}
+
+% ── header / footer ───────────────────────────────────────────────────────────
+\pagestyle{fancy}
+\fancyhf{}
+\lhead{\small Robust \& Fair Self-Supervised GRL}
+\rhead{\small MTP Report -- IIT Delhi}
+\cfoot{\thepage}
+
+% ── math shortcuts ────────────────────────────────────────────────────────────
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\norm}[1]{\left\lVert#1\right\rVert}
+\newcommand{\Tr}{\mathrm{Tr}}
+\newcommand{\Lapl}{\mathcal{L}}
+\newcommand{\Sinkhorn}{\mathcal{S}}
+
+% ── novelty tcolorbox ─────────────────────────────────────────────────────────
+\newtcolorbox{noveltybox}[1][]{
+  enhanced, breakable,
+  colback=noveltybox, colframe=noveltyframe,
+  fonttitle=\bfseries\color{white},
+  coltitle=white, attach boxed title to top left={yshift=-2mm,xshift=4mm},
+  boxed title style={colback=noveltyframe},
+  title=Core Novelty,#1
+}
+
+% ──────────────────────────────────────────────────────────────────────────────
+\begin{document}
+
+% ── title page ────────────────────────────────────────────────────────────────
+\begin{titlepage}
+\centering
+{\Large\bfseries\color{iitdblue}
+  A Unified Framework for Robust and Fair\\[6pt]
+  Self-Supervised Graph Representation Learning}\\[1.2cm]
+{\large M.Tech Project (MTP) -- Combined Report}\\[0.8cm]
+\rule{\textwidth}{0.4pt}\\[0.6cm]
+{\normalsize
+  \textbf{Chinmay Rajpurohit} (2024EET2393)\\[4pt]
+  \textbf{Suraj Natekar} (2024EET2355)}\\[0.6cm]
+Department of Electrical Engineering\\
+Indian Institute of Technology Delhi\\[0.4cm]
+\textit{Supervisor: Prof.\ Sandeep Kumar}\\[0.6cm]
+\rule{\textwidth}{0.4pt}\\[0.6cm]
+May 2026
+\end{titlepage}
+
+% ── table of contents ─────────────────────────────────────────────────────────
+\tableofcontents
+\clearpage
+
+% ==============================================================================
+\section{Introduction}
+% ==============================================================================
+
+Graph Neural Networks (GNNs) have emerged as powerful tools for learning over
+non-Euclidean, relational data.  Real-world systems---social networks, hiring
+platforms, recommendation engines, biological networks---are naturally modelled
+as graphs.  Standard GNNs combine node features $X$ and graph structure $A$
+through iterated message passing:
+\[
+  H^{(\ell+1)} = \sigma\!\left(\hat{A}\,H^{(\ell)}\,W^{(\ell)}\right),
+\]
+enabling node classification, link prediction, and graph classification.
+
+Two critical challenges motivate this work.
+
+\paragraph{Robustness.}
+GNNs are highly sensitive to small perturbations of the graph structure
+(edge insertions/deletions) or node features.  Even a 5\% random edge
+perturbation can cause the contrastive baseline GRACE to drop from 82\% to
+${\approx}33\%$ accuracy on the Cora benchmark, demonstrating the brittleness
+of standard GNN pipelines.
+
+\paragraph{Fairness.}
+Real-world graphs frequently encode societal biases: demographic imbalances,
+structural disadvantages for minority groups, and unequal connectivity.  A GNN
+that propagates these biases amplifies inequalities in downstream decisions
+(loans, healthcare, hiring).  We require that the learned embeddings exhibit
+distributional parity across sensitive groups (gender, race, age).
+
+\subsection*{Core Novelty}
+
+The central novelty of this work is that \textbf{Stage~1 (graph denoising and
+embedding learning) is entirely self-supervised---no node labels are used}.
+The optimization objective operates exclusively on the node feature matrix~$X$
+and the noisy/attacked adjacency~$\tilde{A}$.  Concretely:
+
+\begin{enumerate}
+  \item \textbf{Label-free graph reconstruction.}  The Laplacian stability
+    term $\norm{L(\omega)-\tilde{L}}_F^2$, the adjacency reconstruction term
+    $\norm{\sigma(FF^\top)-(D-L)}_F^2$, and the smoothness terms
+    $\Tr(F^\top LF)$, $\Tr(X^\top LX)$ are all computed without access to any
+    ground-truth labels $y_i$.
+
+  \item \textbf{Structural validity by design.}  By parameterizing the
+    Laplacian through an edge-weight vector $\omega\in\R^{n(n-1)/2}$ and a
+    softplus nonlinearity, the refined graph $A^* = D - L(\omega)$ is
+    guaranteed to be a valid graph Laplacian (positive semi-definite, non-negative
+    off-diagonal entries) at every iteration without additional projection.
+
+  \item \textbf{Separation of concerns.}  Labels are used \emph{only} in
+    Stage~2 for the downstream GCN classifier.  This means the denoised graph
+    $A^*$ can serve as input to \emph{any} downstream task (classification,
+    clustering, link prediction) without re-running the expensive Stage~1.
+
+  \item \textbf{Joint robustness and fairness.}  On datasets with sensitive
+    attributes (German, Bail, Credit), a group-alignment fairness gradient is
+    injected into the \emph{same} Stage~1 loop, so robustness and fairness
+    are optimized simultaneously without separate passes.
+\end{enumerate}
+
+This report consolidates the full derivation of the optimization framework,
+gradient computations, experimental results across Cora, CiteSeer (robustness)
+and German, Bail (fairness), and the resulting algorithms.
+
+% ==============================================================================
+\section{Background}
+% ==============================================================================
+
+\subsection{Graph Laplacian}
+
+Given a weighted undirected graph $\mathcal{G}=(V,E,w)$ with $n$ nodes, the
+combinatorial Laplacian is
+\[
+  L = D - A, \qquad D_{ii} = \sum_j A_{ij},
+\]
+where $A$ is the adjacency matrix.  The Laplacian satisfies $L\succeq 0$ and
+$L\mathbf{1}=\mathbf{0}$.
+
+\subsection{Self-Supervised Graph Learning (Minor Review Formulation)}
+
+The starting point is a three-variable optimization over embeddings $F$, target
+Laplacian $\phi^*$, and target adjacency $A^*$:
+\begin{equation}\label{eq:orig}
+  \min_{F,\,\phi^*,\,A^*}
+  \underbrace{\norm{F-X}_F^2}_{(1)}
+  +\underbrace{\Tr(F^\top\phi^*F)}_{(2)}
+  +\underbrace{\norm{\sigma(FF^\top)-A^*}_F^2}_{(3)}
+  +\underbrace{\norm{\phi^*-\tilde{\phi}}_F^2}_{(4)}
+  +\underbrace{\Tr(X^\top\phi^*X)}_{(5)}
+  +R(\phi^*),
+\end{equation}
+where $\tilde{\phi}$ is the Laplacian of the observed (possibly noisy/attacked)
+graph and $R(\cdot)$ is a regularizer.  The five terms enforce:
+(1)~embedding closeness to input features,
+(2)~embedding graph-smoothness,
+(3)~adjacency reconstruction,
+(4)~Laplacian stability,
+(5)~feature graph-smoothness.
+
+\textbf{Key observation:} none of the five terms in
+\eqref{eq:orig} involves node labels.  The entire objective is
+\emph{self-supervised}: supervision comes from the graph structure and node
+features alone, not from labelled training nodes.
+
+% ==============================================================================
+\section{Gradient Derivations -- Original Three-Variable Formulation}
+% ==============================================================================
+
+\subsection{Gradient with Respect to $F$ (fixing $\phi^*,A^*$)}
+
+The terms involving $F$ are
+\[
+  J_F = \norm{F-X}_F^2 + \Tr(F^\top\phi^*F) + \norm{\sigma(FF^\top)-A^*}_F^2.
+\]
+
+\paragraph{Term~1.}
+$\dfrac{\partial}{\partial F}\norm{F-X}_F^2 = 2(F-X).$
+
+\paragraph{Term~2.}
+Using $\partial\Tr(X^\top BX)/\partial X=(B+B^\top)X$:
+\[
+  \frac{\partial}{\partial F}\Tr(F^\top\phi^*F) = (\phi^*+(\phi^*)^\top)F
+  = 2\phi^*F \quad\text{(since $\phi^*$ is symmetric).}
+\]
+
+\paragraph{Term~3.}
+Let $E=FF^\top-A^*$.  Using the matrix inner product
+$\langle X,Y\rangle_F=\Tr(X^\top Y)$:
+\[
+  dJ = 2\Tr(E^\top\,dE) = 2\Tr\!\bigl(E^\top(dF\,F^\top+F\,dF^\top)\bigr)
+     = 4\Tr\!\bigl((EF)^\top dF\bigr),
+\]
+giving $\partial J/\partial F = 4EF = 4(FF^\top-A^*)F.$
+
+\medskip
+\noindent\textbf{Combined gradient w.r.t.\ $F$:}
+\begin{equation}\label{eq:gradF_orig}
+  \nabla_F\mathcal{L} = 2(F-X) + 2\phi^*F + 4(FF^\top-A^*)F.
+\end{equation}
+
+\subsection{Gradient with Respect to $A^*$ (fixing $\phi^*,F$)}
+
+Only Term~(3) involves $A^*$:
+\begin{equation}\label{eq:gradA}
+  \nabla_{A^*}\mathcal{L} = 2\bigl(A^*-\sigma(FF^\top)\bigr).
+\end{equation}
+
+\subsection{Gradient with Respect to $\phi^*$ (fixing $F,A^*$)}
+
+\begin{equation}\label{eq:gradphi_orig}
+  \nabla_{\phi^*}\mathcal{L}
+  = FF^\top + 2(\phi^*-\tilde{\phi}) + XX^\top + \nabla R(\phi^*).
+\end{equation}
+
+% ==============================================================================
+\section{Structural Reduction: From Three Variables to Two}
+% ==============================================================================
+
+\subsection{Laplacian--Adjacency Constraint}
+
+By the definition of the graph Laplacian $L=D-A$:
+\[
+  A^* = D - \phi^*.
+\]
+This eliminates $A^*$ as an independent optimization variable, reducing the
+problem from three variables $(F,\phi^*,A^*)$ to two $(F,\phi^*)$.
+
+\subsection{Edge-Weight Parameterization}
+
+Directly optimizing an $n\times n$ Laplacian is computationally expensive
+(memory $O(n^2)$).  We introduce the \emph{edge-weight vector}
+$\omega\in\R^{n(n-1)/2}$ and a Laplacian construction operator $L(\omega)$:
+\[
+  \phi^* = L(\omega), \qquad A^* = D - L(\omega).
+\]
+This moves the optimization from $n^2$-dimensional matrix space to
+$n(n-1)/2$-dimensional edge space.
+
+\begin{tcolorbox}[colback=gray!8,colframe=gray!40,sharp corners]
+\textbf{Reduction summary:}
+\[
+  \underbrace{(F,\;\phi^*,\;A^*)}_{\text{3 variables}}
+  \;\longrightarrow\;
+  \underbrace{(F,\;\omega)}_{\text{2 variables}}
+\]
+\end{tcolorbox}
+
+% ==============================================================================
+\section{Reduced Optimization Formulation}
+% ==============================================================================
+
+Substituting $L=L(\omega)$ and $A^*=D-L$ into \eqref{eq:orig} yields the
+two-variable objective:
+\begin{equation}\label{eq:reduced}
+  \min_{F,\,\omega}\;\mathcal{L}(F,\omega)
+  =\underbrace{\norm{F-X}_F^2}_{\text{(1) closeness}}
+  +\underbrace{\Tr(F^\top LF)}_{\text{(2) emb.\ smooth.}}
+  +\underbrace{\Tr(X^\top LX)}_{\text{(3) feat.\ smooth.}}
+  +\underbrace{\norm{\sigma(FF^\top)-(D-L)}_F^2}_{\text{(4) adj.\ recon.}}
+  +\underbrace{\norm{L-\tilde{L}}_F^2}_{\text{(5) Lap.\ stab.}}
+\end{equation}
+where $L=L(\omega)$ throughout.
+
+\textbf{Self-supervised structure of \eqref{eq:reduced}.}
+Every term depends only on the node features $X$, the edge weights $\omega$
+(and hence $L,A^*$), and the noisy Laplacian $\tilde{L}$.
+\emph{No term requires access to node labels $y_i$}.
+
+% ==============================================================================
+\section{Gradient Derivations -- Reduced Formulation}
+% ==============================================================================
+
+\subsection{Gradient with Respect to $F$ (fixing $\omega$)}
+
+\begin{equation}\label{eq:gradF_red}
+  \nabla_F\mathcal{L}
+  = 2(F-X) + 2LF + 4\bigl(FF^\top-(D-L)\bigr)F.
+\end{equation}
+
+\paragraph{Interpretation.}
+$2(F-X)$ pulls embeddings toward input features;
+$2LF$ enforces graph smoothness;
+$4(FF^\top-(D-L))F$ drives the outer product of embeddings to match $A^*=D-L$.
+
+\subsection{Gradient with Respect to $L$ (fixing $F$)}
+
+\begin{equation}\label{eq:gradL}
+  \nabla_L\mathcal{L}
+  = FF^\top + XX^\top + 2(L-\tilde{L}) + 2\bigl(FF^\top-(D-L)\bigr).
+\end{equation}
+
+\paragraph{Interpretation.}
+$FF^\top$ is embedding-driven structural signal;
+$XX^\top$ is feature-driven structural signal;
+$2(L-\tilde{L})$ keeps the Laplacian close to the observed graph;
+the last term is the adjacency reconstruction residual.
+
+\subsection{Gradient with Respect to $\omega$ (back-projection)}
+
+Since $L=L(\omega)$ is a linear operator in $\omega$, the gradient is obtained
+via the adjoint (back-Laplacian) operator $L^\top$:
+\begin{equation}\label{eq:gradomega}
+  \nabla_\omega\mathcal{L} = L^\top(\nabla_L\mathcal{L}).
+\end{equation}
+For edge $k=(i,j)$:
+\[
+  [\nabla_\omega\mathcal{L}]_k
+  = [G_L]_{ii} + [G_L]_{jj} - 2\,[G_L]_{ij},
+  \qquad G_L = \nabla_L\mathcal{L}.
+\]
+
+% ==============================================================================
+\section{Extended Formulation with Softplus Edge Weights}
+% ==============================================================================
+
+To ensure non-negativity of edge weights without explicit projection, we
+introduce raw unconstrained parameters $\omega_s$ and map them via softplus:
+\[
+  w = \log(1+e^{\omega_s}), \qquad L_w,\,A_w \leftarrow \mathrm{BuildGraph}(w).
+\]
+The full objective becomes:
+\begin{equation}\label{eq:extended}
+  \min_{F,\,\omega_s}
+  \norm{F-X}_F^2
+  +\Tr(F^\top L_w F)
+  +\norm{\sigma(FF^\top)-A_w}_F^2
+  +\norm{L_w-\tilde{L}}_F^2
+  +\lambda\norm{\omega_s}_2^2.
+\end{equation}
+The projected gradient update for $\omega$ in the basic formulation is
+equivalent:
+\[
+  \omega \leftarrow \max\!\bigl(\mathbf{0},\;\omega - \eta_\omega\,\nabla_\omega\mathcal{L}\bigr).
+\]
+
+% ==============================================================================
+\section{Fair Graph Representation: Group Alignment Regularizer}
+% ==============================================================================
+
+\subsection{Motivation}
+
+Graphs encoding social systems contain sensitive attributes (gender, race,
+age) which can systematically bias learned representations.  We enforce
+distributional parity between sensitive groups $a$ and $b$:
+\[
+  P(Z\mid S=a) \approx P(Z\mid S=b).
+\]
+
+\subsection{Group Embedding Alignment (Stage~1 Fairness)}
+
+For the Stage~1 self-supervised loop, we enforce parity by aligning mean group
+embeddings.  The fairness regularization term added to \eqref{eq:reduced} is:
+\begin{equation}\label{eq:fair_term}
+  \mathcal{L}_\mathrm{fair}
+  = \gamma\,\norm{\mu_0(F)-\mu_1(F)}_2^2,
+  \qquad
+  \mu_g(F) = \frac{1}{|S_g|}\sum_{i\in S_g} F_i,
+\end{equation}
+where $S_g=\{i: s_i=g\}$ is the set of nodes in sensitive group $g$.
+
+The gradient of \eqref{eq:fair_term} with respect to $F$ is:
+\[
+  [\nabla_F\mathcal{L}_\mathrm{fair}]_i =
+  \begin{cases}
+    \dfrac{2\gamma}{|S_0|}(\mu_0-\mu_1) & i\in S_0,\\[6pt]
+    -\dfrac{2\gamma}{|S_1|}(\mu_0-\mu_1) & i\in S_1.
+  \end{cases}
+\]
+This gradient is added to $\nabla_F\mathcal{L}$ from \eqref{eq:gradF_red} in
+\emph{the same iteration}, so robustness and fairness are optimized jointly.
+
+\subsection{Full AxiomGNN Objective}
+
+The complete objective combining robustness (graph denoising) and fairness is:
+\begin{equation}\label{eq:full}
+  \min_{F,\,\omega}
+  \underbrace{\mathcal{L}_\mathrm{robust}(F,\omega)}_{\text{Eq.\ \eqref{eq:reduced}}}
+  + \gamma\,\norm{\mu_0(F)-\mu_1(F)}_2^2.
+\end{equation}
+
+\subsection{Sinkhorn Divergence (Advanced Fairness)}
+
+For stronger distributional alignment, the Sinkhorn divergence provides a
+differentiable optimal-transport-based measure:
+\[
+  \mathcal{S} = \frac{1}{|\mathcal{G}|^2}
+  \sum_{g_i,g_j} \mathrm{SD}(p_{g_i}, p_{g_j}),
+  \qquad
+  p_g = \mathbb{E}_{i\in g}[Z_i],
+\]
+computed via the Sinkhorn--Knopp iterations
+$u^{(t+1)}=p\oslash(Kv^{(t)})$,
+$v^{(t+1)}=q\oslash(K^\top u^{(t+1)})$,
+where $K_{ij}=e^{-c(z_i,z_j)/\varepsilon}$.
+This is used in Stage~2 Fair GCN training.
+
+% ==============================================================================
+\section{Algorithms}
+% ==============================================================================
+
+\subsection{Stage 1: Label-Free Graph Denoising via Alternating Optimization}
+
+\begin{algorithm}[H]
+\caption{AxiomGNN Stage~1 -- Self-Supervised Graph Denoising}
+\label{alg:stage1}
+\begin{algorithmic}[1]
+\Require Node features $X$, perturbed adjacency $\tilde{A}$,
+         optional sensitive attributes $s$, fairness weight $\gamma$,
+         step sizes $\eta_F,\eta_\omega$, iterations $T$, inner iterations $K_F,K_\omega$
+\Ensure Refined adjacency $A^*$, learned embeddings $F$
+\Statex \textit{No labels required.}
+\State Init: $F\leftarrow X$;\; $\omega\leftarrow$ edge weights from $\tilde{A}$;\;
+       $\tilde{L}\leftarrow D-\tilde{A}$
+\For{$t = 1$ \textbf{to} $T$}
+  \State $L_w,A_w\leftarrow\mathrm{BuildGraph}(\omega)$ \Comment{$L(\omega)$ operator}
+  \For{$k = 1$ \textbf{to} $K_F$}
+    \State $g_F \leftarrow 2(F-X)+2L_wF+4(FF^\top-A_w)F$
+           \Comment{robustness gradient, Eq.~\eqref{eq:gradF_red}}
+    \If{$s$ provided}
+      \State $g_F \leftarrow g_F +
+             \nabla_F\bigl[\gamma\norm{\mu_0-\mu_1}^2\bigr]$
+             \Comment{fairness gradient, Eq.~\eqref{eq:fair_term}}
+    \EndIf
+    \State $F\leftarrow F - \eta_F\cdot\mathrm{clip}(g_F)$
+  \EndFor
+  \For{$k = 1$ \textbf{to} $K_\omega$}
+    \State $G_L\leftarrow FF^\top+XX^\top+2(L_w-\tilde{L})+2(FF^\top-A_w)$
+    \State $\omega\leftarrow\max\!\bigl(\mathbf{0},\;
+           \omega - \eta_\omega\cdot\mathrm{clip}(L^\top(G_L))\bigr)$
+           \Comment{projected gradient, Eq.~\eqref{eq:gradomega}}
+  \EndFor
+\EndFor
+\State \Return $A^*\leftarrow D-L(\omega)$,\; $F$
+\end{algorithmic}
+\end{algorithm}
+
+\subsection{Stage 2: Fair GCN Training}
+
+\begin{algorithm}[H]
+\caption{AxiomGNN Stage~2 -- Supervised Fair GCN}
+\label{alg:stage2}
+\begin{algorithmic}[1]
+\Require Refined $A^*$ from Stage~1, features $X$, labels $y$,
+         sensitive attributes $s$, hyperparameter $\gamma$
+\Ensure Trained GCN weights $W^{(0)},W^{(1)}$
+\State $\hat{A}^*\leftarrow D^{-1/2}(A^*+I)D^{-1/2}$
+\Repeat
+  \State $H^{(1)}=\sigma(\hat{A}^*XW^{(0)})$;\;
+         $Z=\hat{A}^*H^{(1)}W^{(1)}$
+  \State $\mathcal{L}_{CE}=-\sum_{i\in\mathcal{V}_L} y_i\log Z_i$
+  \State Compute group embeddings $p_g=\mathbb{E}_{i\in g}[Z_i]$
+  \State Compute Sinkhorn divergence $\mathcal{S}$
+  \State $\mathcal{L}\leftarrow\mathcal{L}_{CE}+\gamma\mathcal{S}$
+  \State Update $W^{(0)},W^{(1)}$ via gradient descent on $\mathcal{L}$
+\Until{convergence}
+\end{algorithmic}
+\end{algorithm}
+
+% ==============================================================================
+\section{Summary of All Derived Gradients}
+% ==============================================================================
+
+\begin{table}[h]
+\centering
+\caption{All gradient expressions derived in this work.}
+\label{tab:gradients}
+\setlength{\tabcolsep}{6pt}
+\begin{tabular}{@{}llp{8cm}@{}}
+\toprule
+\textbf{Variable} & \textbf{Formulation} & \textbf{Gradient} \\
+\midrule
+$F$        & Original (Eq.~\eqref{eq:orig})    &
+  $2(F-X)+2\phi^*F+4(FF^\top-A^*)F$ \\
+$A^*$      & Original &
+  $2(A^*-\sigma(FF^\top))$ \\
+$\phi^*$   & Original &
+  $FF^\top+2(\phi^*-\tilde{\phi})+XX^\top+\nabla R(\phi^*)$ \\
+\midrule
+$F$        & Reduced (Eq.~\eqref{eq:reduced})  &
+  $2(F-X)+2LF+4(FF^\top-(D-L))F$ \\
+$L$        & Reduced &
+  $FF^\top+XX^\top+2(L-\tilde{L})+2(FF^\top-(D-L))$ \\
+$\omega$   & Reduced &
+  $L^\top(\nabla_L\mathcal{L})$ \\
+\midrule
+$F$        & Fair (Eq.~\eqref{eq:full}) &
+  reduced gradient $+\;\gamma\nabla_F\norm{\mu_0-\mu_1}^2$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+% ==============================================================================
+\section{Experimental Results}
+% ==============================================================================
+
+All experiments are conducted on the standard graph benchmark datasets under
+the Metattack adversarial perturbation~\cite{zugner2019meta} at varying
+perturbation rates, and on fairness benchmark datasets.
+
+\paragraph{Stage~2 GCN settings (robustness experiments).}
+200 epochs, hidden size 64, learning rate 0.01, weight decay $5\times10^{-4}$,
+dropout 0.5.
+
+\paragraph{Stage~1 settings (all experiments).}
+$T=500$ outer iterations, $K_F=K_\omega=5$ inner steps, $\eta_F=0.01$,
+$\eta_\omega=0.001$, gradient clipping threshold 10.
+
+% ── 10.1 Cora ─────────────────────────────────────────────────────────────────
+\subsection{Cora -- Robustness under Metattack}
+
+\begin{table}[H]
+\centering
+\caption{AxiomGNN vs.\ Pro-GNN on Cora under Metattack.}
+\label{tab:cora}
+\begin{tabular}{@{}ccccc@{}}
+\toprule
+\textbf{Ptb Rate} & \textbf{Val Acc (\%)} & \textbf{Test Acc (\%)}
+  & \textbf{Pro-GNN~\cite{jin2020prognn}} & $\boldsymbol{\Delta}$ Test \\
+\midrule
+5\%  & 81.53 & 79.98 & 82.27 & \textcolor{red}{$-2.29\%$} \\
+10\% & 77.51 & 74.70 & 79.03 & \textcolor{red}{$-4.33\%$} \\
+15\% & 71.89 & 67.61 & 76.40 & \textcolor{red}{$-8.79\%$}  \\
+20\% & 61.45 & 58.10 & 73.32 & \textcolor{red}{$-15.22\%$} \\
+25\% & 53.41 & 52.16 & 69.72 & \textcolor{red}{$-17.56\%$} \\
+\midrule
+Avg  & 69.16 & 66.51 & 76.15 & $-9.64\%$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Stage~1 consistently runs in 623--641 seconds across all perturbation levels,
+confirming comparable computational cost.  The training loss converges
+reliably from ${\approx}1.96$ at epoch~1 to $<0.035$ at epoch~200.
+
+\paragraph{Observations.}
+Across all perturbation levels, AxiomGNN underperforms Pro-GNN on Cora,
+with the gap widening at higher perturbation rates (15--25\%).  This indicates
+that stronger regularization ($\lambda$) or more iterations are needed,
+particularly under severe attacks.  Nonetheless, the self-supervised
+Stage~1 denoising provides a competitive starting point without requiring
+any labels.  Closing this gap through adaptive $\lambda$ scheduling and
+dataset-specific tuning remains an important direction for further improvement.
+
+% ── 10.2 CiteSeer ─────────────────────────────────────────────────────────────
+\subsection{CiteSeer -- Robustness under Metattack}
+
+\begin{table}[H]
+\centering
+\caption{AxiomGNN vs.\ Pro-GNN on CiteSeer under Metattack.}
+\label{tab:citeseer}
+\begin{tabular}{@{}ccccc@{}}
+\toprule
+\textbf{Ptb Rate} & \textbf{Val Acc (\%)} & \textbf{Test Acc (\%)}
+  & \textbf{Pro-GNN~\cite{jin2020prognn}} & $\boldsymbol{\Delta}$ Test \\
+\midrule
+5\%  & 75.36 & 72.16 & 72.93 & \textcolor{red}{$-0.77\%$}  \\
+10\% & 69.67 & 69.49 & 72.51 & \textcolor{red}{$-3.02\%$}  \\
+15\% & 71.56 & 68.01 & 72.03 & \textcolor{red}{$-4.02\%$}  \\
+20\% & 61.61 & 59.95 & 70.02 & \textcolor{red}{$-10.07\%$}  \\
+25\% & 65.40 & 60.37 & 68.95 & \textcolor{red}{$-8.58\%$}  \\
+\midrule
+Avg  & 68.72 & 65.99 & 71.29 & $-5.29\%$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Stage~1 on CiteSeer runs in 1330--1393 seconds (CiteSeer has 3327 nodes vs.\
+Cora's 2708, explaining the longer runtime).  On CiteSeer, AxiomGNN slightly
+underperforms Pro-GNN across all perturbation rates, with the gap widening at
+higher perturbation (20--25\%).  The results suggest that the current
+hyperparameter configuration is more suited to the Cora topology and that
+dataset-specific tuning of $T$, $\eta_\omega$, and $\lambda$ would close
+the gap.
+
+% ── 10.3 Fairness ─────────────────────────────────────────────────────────────
+\subsection{Fairness Evaluation -- German and Bail Datasets}
+
+Fairness experiments use the benchmark datasets from the NIFTY
+paper~\cite{agarwal2021nifty}: German Credit (sensitive attribute: gender) and
+Bail (sensitive attribute: race).  The Stage~1 loop receives both $X$ and $s$
+and applies the joint group-alignment gradient.
+
+\begin{table}[H]
+\centering
+\caption{Fairness metrics: AxiomGNN vs.\ NIFTY-GCN baseline.
+  $\uparrow$ = higher is better; $\downarrow$ = lower is fairer/more robust.}
+\label{tab:fairness}
+\setlength{\tabcolsep}{5pt}
+\begin{tabular}{@{}lcccccc@{}}
+\toprule
+ & \multicolumn{3}{c}{\textbf{German} (sensitive: gender)}
+ & \multicolumn{3}{c}{\textbf{Bail} (sensitive: race)} \\
+\cmidrule(lr){2-4}\cmidrule(lr){5-7}
+\textbf{Metric} & NIFTY-GCN & Ours & $\Delta$
+                & NIFTY-GCN & Ours & $\Delta$ \\
+\midrule
+AUCROC $\uparrow$    & 0.7032 & 0.6538 & $-0.049$
+                     & 0.8140 & \textbf{0.9431} & \textcolor{teal}{$+0.129$} \\
+F1-score $\uparrow$  & 0.8198 & 0.8059 & $-0.014$
+                     & 0.6924 & \textbf{0.8608} & \textcolor{teal}{$+0.168$} \\
+Parity $\downarrow$  & 0.0112 & 0.0152 & $+0.004$
+                     & 0.0084 & 0.0744 & $+0.066$ \\
+Equality $\downarrow$& 0.1256 & \textbf{0.0121} & \textcolor{teal}{$-0.114$}
+                     & 0.0299 & 0.0265 & \textcolor{teal}{$-0.003$} \\
+CF Fair.\ $\downarrow$  & --- & \textbf{0.0040} & ---
+                        & --- & 0.0937 & --- \\
+Robustness $\downarrow$ & --- & \textbf{0.0104} & ---
+                        & --- & 0.1159 & --- \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Key observations.}
+\begin{itemize}
+  \item On \textbf{German}, AxiomGNN achieves excellent counterfactual
+    fairness (0.004) and robustness score (0.010), and \emph{significantly
+    better} equality than NIFTY-GCN (0.0121 vs.\ 0.1256).  The lower AUCROC
+    (0.65 vs.\ 0.70) indicates the group-alignment regularization
+    ($\gamma=1.0$) trades some accuracy for fairness.  Reducing $\gamma$ to
+    0.1--0.5 is expected to recover accuracy while maintaining fairness gains.
+
+  \item On \textbf{Bail}, AxiomGNN achieves \emph{substantially higher}
+    AUCROC (0.9431 vs.\ 0.8140) and F1-score (0.8608 vs.\ 0.6924) than
+    NIFTY-GCN, demonstrating the value of the label-free graph denoising
+    stage.  AxiomGNN also achieves better equality (0.0265 vs.\ 0.0299).
+    The parity metric (0.0744) is higher than NIFTY's (0.0084), indicating
+    that stronger fairness regularization ($\gamma>1.0$) or the full Sinkhorn
+    divergence in Stage~1 is needed for the Bail dataset where race is more
+    structurally correlated.
+\end{itemize}
+
+
+% ==============================================================================
+\section*{References}
+% ==============================================================================
+
+\begin{thebibliography}{9}
+
+\bibitem{kipf2017gcn}
+T.~N. Kipf and M.~Welling,
+``Semi-Supervised Classification with Graph Convolutional Networks,''
+\textit{ICLR}, 2017.
+
+\bibitem{cuturi2013sinkhorn}
+M.~Cuturi,
+``Sinkhorn Distances: Lightspeed Computation of Optimal Transport,''
+\textit{NeurIPS}, 2013.
+
+\bibitem{jin2020prognn}
+W.~Jin, Y.~Ma, X.~Liu, X.~Tang, S.~Wang, and J.~Tang,
+``Graph Structure Learning for Robust Graph Neural Networks,''
+\textit{KDD}, 2020.
+
+\bibitem{zugner2019meta}
+D.~Z\"{u}gner and S.~G\"{u}nnemann,
+``Adversarial Attacks on Graph Neural Networks via Meta Learning,''
+\textit{ICLR}, 2019.
+
+\bibitem{zhu2020grace}
+Y.~Zhu, Y.~Xu, F.~Yu, Q.~Liu, S.~Wu, and L.~Wang,
+``Deep Graph Contrastive Representation Learning,''
+\textit{arXiv}:2006.04131, 2020.
+
+\bibitem{singh2025unified}
+V.~K. Singh, S.~Kumar, A.~Prasad, and Jayadeva,
+``A Unified Optimization-Based Framework for Certifiably Robust and Fair
+Graph Neural Networks,''
+\textit{IEEE Transactions on Signal Processing}, vol.~73, pp.~83--98, 2025.
+
+\bibitem{agarwal2021nifty}
+C.~Agarwal, H.~Lakkaraju, and M.~Zitnik,
+``Towards a Unified Framework for Fair and Stable Graph Representation
+Learning,''
+\textit{UAI}, 2021.
+
+\end{thebibliography}
+
+\end{document}

@@ -1,0 +1,14 @@
+{
+  "dataset": "bail",
+  "gamma": 1.0,
+  "metrics": {
+    "aucroc": 0.9506,
+    "f1": 0.8837,
+    "parity": 0.069,
+    "equality": 0.0409,
+    "counterfactual_fairness": 0.0265,
+    "robustness_score": 0.1102
+  },
+  "stage1_time": 167.1,
+  "device": "cuda"
+}

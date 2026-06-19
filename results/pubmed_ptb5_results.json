@@ -1,0 +1,9 @@
+{
+  "dataset": "pubmed",
+  "ptb_rate": 0.05,
+  "test_acc": 83.2953,
+  "val_acc": 84.3306,
+  "stage1_time": 11208.9,
+  "stage1_device": "cpu",
+  "stage2_device": "cuda"
+}

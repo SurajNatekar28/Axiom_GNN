@@ -1,0 +1,234 @@
+%% ============================================================
+%%  APPENDICES
+%% ============================================================
+\clearpage
+\appendix
+\gdef\thesection{\Alph{section}}
+\makeatletter
+\@addtoreset{equation}{section}
+\makeatother
+\gdef\theequation{\thesection.\arabic{equation}}
+
+%% ─────────────────────────────────────────────────────────────
+%%  APPENDIX A — FULL GRADIENT DERIVATIONS
+%% ─────────────────────────────────────────────────────────────
+\section{Full Gradient Derivations}
+\label{app:gradients}
+
+This appendix provides the complete, step-by-step gradient derivations for all optimization variables.
+
+\subsection{Original Three-Variable Formulation}
+
+\subsubsection{Gradient with Respect to $F$ (fixing $\phi^*, A^*$)}
+
+The terms involving $F$ are:
+\[
+  J_F = \|F - X\|_F^2 + \Tr(F^\top \phi^* F) + \|\sigma(FF^\top) - A^*\|_F^2.
+\]
+
+\paragraph{Term 1: Feature closeness.}
+\begin{align}
+  J_1 &= \|F - X\|_F^2 = \Tr\!\left((F-X)^\top (F-X)\right) \nonumber \\
+  dJ_1 &= \Tr\!\left(dF^\top (F-X) + (F-X)^\top dF\right) = 2\Tr\!\left((F-X)^\top dF\right) \nonumber \\
+  \Rightarrow \nabla_F J_1 &= 2(F - X). \label{eq:app_grad_term1}
+\end{align}
+
+\paragraph{Term 2: Embedding smoothness.}
+Using the identity $\partial \Tr(X^\top B X) / \partial X = (B + B^\top)X$:
+\begin{align}
+  J_2 &= \Tr(F^\top \phi^* F) \nonumber \\
+  \nabla_F J_2 &= (\phi^* + (\phi^*)^\top) F = 2\phi^* F \quad \text{(since $\phi^*$ is symmetric)}. \label{eq:app_grad_term2}
+\end{align}
+
+\paragraph{Term 3: Adjacency reconstruction.}
+Let $E = FF^\top - A^*$ (using $FF^\top$ as an approximation to $\sigma(FF^\top)$ for gradient computation):
+\begin{align}
+  J_3 &= \|E\|_F^2 = \Tr(E^\top E) \nonumber \\
+  dJ_3 &= 2\Tr(E^\top\, dE) = 2\Tr\!\left(E^\top (dF\, F^\top + F\, dF^\top)\right) \nonumber \\
+       &= 2\Tr\!\left(E^\top dF\, F^\top\right) + 2\Tr\!\left(E^\top F\, dF^\top\right) \nonumber \\
+       &= 2\Tr\!\left((EF)^\top dF\right) + 2\Tr\!\left((E^\top F)^\top dF\right) \nonumber \\
+       &= 4\Tr\!\left((EF)^\top dF\right) \quad \text{(since $E = E^\top$)} \nonumber \\
+  \Rightarrow \nabla_F J_3 &= 4(FF^\top - A^*)F. \label{eq:app_grad_term3}
+\end{align}
+
+\paragraph{Combined gradient.}
+\begin{equation}
+  \nabla_F \mathcal{L} = 2(F - X) + 2\phi^* F + 4(FF^\top - A^*)F.
+  \label{eq:app_gradF_combined}
+\end{equation}
+
+\subsubsection{Gradient with Respect to $A^*$}
+
+Only Term~3 involves $A^*$:
+\begin{equation}
+  \nabla_{A^*} \mathcal{L} = 2(A^* - \sigma(FF^\top)).
+  \label{eq:app_gradA}
+\end{equation}
+
+\subsubsection{Gradient with Respect to $\phi^*$}
+
+Terms involving $\phi^*$ are Terms~2, 4, and 5:
+\begin{align{}}
+  \nabla_{\phi^*} J_2 &= FF^\top \quad \text{(using $\partial \Tr(F^\top B F)/\partial B = FF^\top$)}, \nonumber \\
+  \nabla_{\phi^*} J_4 &= 2(\phi^* - \tilde{\phi}), \nonumber \\
+  \nabla_{\phi^*} J_5 &= XX^\top. \nonumber
+\end{align{}}
+Combined:
+\begin{equation}
+  \nabla_{\phi^*} \mathcal{L} = FF^\top + 2(\phi^* - \tilde{\phi}) + XX^\top + \nabla R(\phi^*).
+  \label{eq:app_gradphi}
+\end{equation}
+
+
+\subsection{Reduced Two-Variable Formulation}
+
+After substituting $A^* = D - L$ and parameterizing $L = L(\omega)$:
+
+\subsubsection{Gradient with Respect to $F$}
+
+\begin{equation}
+  \nabla_F \mathcal{L} = 2(F - X) + 2LF + 4(FF^\top - (D - L))F.
+  \label{eq:app_gradF_reduced}
+\end{equation}
+
+\subsubsection{Gradient with Respect to $L$}
+
+\begin{equation}
+  G_L = \nabla_L \mathcal{L} = FF^\top + XX^\top + 2(L - \tilde{L}) + 2(FF^\top - (D - L)).
+  \label{eq:app_gradL}
+\end{equation}
+
+\subsubsection{Gradient with Respect to $\omega$}
+
+For edge $k = (i,j)$:
+\begin{equation}
+  [\nabla_\omega \mathcal{L}]_k = [G_L]_{ii} + [G_L]_{jj} - 2[G_L]_{ij}.
+  \label{eq:app_gradomega}
+\end{equation}
+
+This follows from the linearity of $L(\omega)$ and the fact that modifying $\omega_k$ affects $L_{ii}$ (adds $+1$), $L_{jj}$ (adds $+1$), $L_{ij}$ (adds $-1$), and $L_{ji}$ (adds $-1$).
+
+
+\subsection{Fairness Gradient}
+
+The group-alignment gradient for node $i$:
+\begin{equation}
+  [\nabla_F \mathcal{L}_{\text{fair}}]_i =
+  \begin{cases}
+    \dfrac{2\gamma}{|S_0|}(\mu_0 - \mu_1) & i \in S_0, \\[6pt]
+    -\dfrac{2\gamma}{|S_1|}(\mu_0 - \mu_1) & i \in S_1.
+  \end{cases}
+  \label{eq:app_fair_grad}
+\end{equation}
+
+
+\clearpage
+%% ─────────────────────────────────────────────────────────────
+%%  APPENDIX B — CODE STRUCTURE AND REPRODUCIBILITY
+%% ─────────────────────────────────────────────────────────────
+\section{Code Structure and Reproducibility}
+\label{app:code}
+
+\subsection{Project Structure}
+
+The codebase is organized as follows:
+
+\begin{lstlisting}[language=bash, caption={Project directory structure}]
+AxiomGNN_final/
+|-- models/
+|   |-- __init__.py         # Module exports
+|   |-- axiom_gnn.py        # Stage 1: AxiomGNN self-supervised denoising
+|   |-- fair_gcn.py          # Stage 2: Fair GCN with Sinkhorn
+|   |-- gcn.py               # Stage 2: Standard 2-layer GCN
+|-- utils/
+|   |-- __init__.py          # Module exports
+|   |-- data_utils.py        # Data loading (Cora, CiteSeer)
+|   |-- fairness_data.py     # Fairness dataset loading (German, Bail)
+|   |-- fairness_metrics.py  # SP, EO, CF, robustness metrics
+|   |-- laplacian_ops.py     # Laplacian build and adjoint operators
+|-- data/                    # Perturbed adjacency matrices (.npz)
+|-- results/                 # JSON result files
+|-- train.py                 # Robustness training script
+|-- train_fairness.py        # Fairness training script
+|-- requirements.txt         # Python dependencies
+\end{lstlisting}
+
+\subsection{Reproducing Results}
+
+\subsubsection{Robustness Experiments}
+
+\begin{lstlisting}[language=bash, caption={Running robustness experiments}]
+# Install dependencies
+pip install -r requirements.txt
+
+# Run on Cora at 5% perturbation
+python train.py --dataset cora --ptb_rate 0.05
+
+# Run on CiteSeer at 10% perturbation
+python train.py --dataset citeseer --ptb_rate 0.10
+\end{lstlisting}
+
+\subsubsection{Fairness Experiments}
+
+\begin{lstlisting}[language=bash, caption={Running fairness experiments}]
+# Run on German Credit
+python train_fairness.py --dataset german --gamma 1.0
+
+# Run on Bail
+python train_fairness.py --dataset bail --gamma 1.0
+\end{lstlisting}
+
+\subsection{Key Implementation: Stage 1 Core Loop}
+
+\begin{lstlisting}[language=Python, caption={Simplified Stage 1 implementation (axiom\_gnn.py)}]
+import torch
+
+class AxiomGNN:
+    def __init__(self, n_nodes, n_features, eta_F=0.01,
+                 eta_omega=0.001, K_F=5, K_omega=5, gamma=0.0):
+        self.eta_F = eta_F
+        self.eta_omega = eta_omega
+        self.K_F = K_F
+        self.K_omega = K_omega
+        self.gamma = gamma
+
+    def denoise(self, X, A_tilde, sens=None, T=500):
+        F = X.clone()
+        omega = self._extract_edge_weights(A_tilde)
+        L_tilde = self._build_laplacian(A_tilde)
+
+        for t in range(T):
+            L, A = self._build_graph(omega)
+
+            # Update F
+            for k in range(self.K_F):
+                grad_F = (2*(F - X) + 2*L@F
+                          + 4*(F@F.T - A)@F)
+                if sens is not None and self.gamma > 0:
+                    grad_F += self._fairness_grad(F, sens)
+                grad_F = torch.clamp(grad_F, -10, 10)
+                F = F - self.eta_F * grad_F
+
+            # Update omega
+            for k in range(self.K_omega):
+                G_L = (F@F.T + X@X.T
+                       + 2*(L - L_tilde)
+                       + 2*(F@F.T - A))
+                grad_w = self._adjoint(G_L)
+                grad_w = torch.clamp(grad_w, -10, 10)
+                omega = torch.clamp(
+                    omega - self.eta_omega * grad_w, min=0)
+
+        A_star = self._degree(omega) - self._laplacian(omega)
+        return A_star, F
+\end{lstlisting}
+
+\subsection{Dependencies}
+
+\begin{lstlisting}[language=bash, caption={requirements.txt}]
+torch>=1.12.0
+numpy>=1.21.0
+scipy>=1.7.0
+deeprobust>=0.2.0
+scikit-learn>=1.0.0
+\end{lstlisting}

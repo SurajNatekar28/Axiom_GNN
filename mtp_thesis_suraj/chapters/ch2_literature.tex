@@ -1,0 +1,107 @@
+%% â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+%%  CHAPTER 2 â€” LITERATURE REVIEW
+%% â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+\chapter{Literature Review}
+\label{ch:litreview}
+
+This chapter provides a comprehensive review of the existing literature organized into four sub-topics: Graph Neural Networks, robust GNNs, fair GNNs, and self-supervised graph learning. For each work, we summarize the approach, highlight its contributions, and identify limitations relative to the goals of this thesis.
+
+
+\section{Graph Neural Networks}
+\label{sec:lit_gnn}
+
+\paragraph{GCN~\cite{kipf2017gcn}.}
+Kipf and Welling introduced the Graph Convolutional Network, which applies a first-order approximation of spectral graph convolutions. The layer-wise propagation rule is $H^{(\ell+1)} = \sigma(\hat{A} H^{(\ell)} W^{(\ell)})$, where $\hat{A} = D^{-1/2}(A + I)D^{-1/2}$ is the symmetrically normalized adjacency matrix with self-loops. The GCN achieves state-of-the-art semi-supervised node classification by combining local graph structure with node features. However, the GCN implicitly trusts the input graph structure and is therefore vulnerable to adversarial perturbations---a limitation that motivates the robustness component of our work.
+
+\paragraph{GAT~\cite{velickovic2018gat}.}
+Veli\v{c}kovi\'{c} et al.\ proposed Graph Attention Networks, which replace the fixed neighbourhood aggregation weights of GCN with learnable attention coefficients. The attention mechanism computes $\alpha_{ij} = \text{softmax}_j(e_{ij})$ where $e_{ij} = \text{LeakyReLU}(\mathbf{a}^T [W h_i \| W h_j])$, allowing the model to assign different importance to different neighbours. While GAT is more expressive than GCN, the attention mechanism does not explicitly account for adversarial edges and can still be misled by malicious perturbations.
+
+\paragraph{GraphSAGE~\cite{hamilton2017graphsage}.}
+Hamilton, Ying, and Leskovec proposed an inductive learning framework that generates node embeddings by sampling and aggregating features from a node's local neighbourhood. GraphSAGE supports multiple aggregation functions (mean, LSTM, max-pooling) and can generalize to unseen nodes at test time. Its inductive nature is valuable for large-scale graphs, but like GCN and GAT, it does not provide mechanisms for handling noisy or adversarial graph structure.
+
+\paragraph{GRACE~\cite{zhu2020grace}.}
+Zhu et al.\ introduced a contrastive self-supervised learning method for graphs that generates two correlated views of the input graph through stochastic augmentations (node feature masking and edge dropping) and maximizes agreement between node representations across views. GRACE achieves competitive performance without labels but is highly sensitive to structural perturbations: a 5\% Metattack perturbation on Cora reduces accuracy from 82\% to approximately 33\%, motivating the need for robust self-supervised graph learning.
+
+\paragraph{Message Passing Neural Networks~\cite{gilmer2017mpnn}.}
+Gilmer et al.\ proposed a unified framework that encompasses many GNN variants under the message-passing paradigm. Each node updates its hidden state by aggregating messages from its neighbours: $m_v^{(\ell+1)} = \sum_{u \in \mathcal{N}(v)} M^{(\ell)}(h_v^{(\ell)}, h_u^{(\ell)}, e_{vu})$ and $h_v^{(\ell+1)} = U^{(\ell)}(h_v^{(\ell)}, m_v^{(\ell+1)})$. This general framework highlights that all message-passing GNNs share the vulnerability of trusting the neighbourhood structure defined by the input graph.
+
+
+\section{Robust Graph Neural Networks}
+\label{sec:lit_robust}
+
+\paragraph{Pro-GNN~\cite{jin2020prognn}.}
+Jin et al.\ proposed Pro-GNN, which jointly learns a GNN and a clean graph structure from the perturbed input. The method alternates between updating the GNN parameters and optimizing the adjacency matrix to satisfy structural properties (low rank, sparsity, feature smoothness). Pro-GNN achieves state-of-the-art robustness on Cora and CiteSeer under Metattack, and is our primary robustness baseline. \emph{Limitation:} Pro-GNN requires node labels during the graph structure learning phase, as the GNN loss (cross-entropy on labelled nodes) is part of the joint optimization objective. Our work eliminates this label dependency.
+
+\paragraph{RGCN~\cite{zhu2019rgcn}.}
+Zhu et al.\ proposed Robust Graph Convolutional Networks that model node representations as Gaussian distributions rather than point vectors. By absorbing the effects of adversarial perturbations into the variance of the distributions, RGCN achieves robustness without explicitly modifying the graph structure. \emph{Limitation:} The Gaussian assumption may be too restrictive for complex real-world graphs, and RGCN does not produce a denoised graph that can be reused for other tasks.
+
+\paragraph{GCN-Jaccard~\cite{wu2019jaccard}.}
+Wu et al.\ proposed a pre-processing defence that removes edges between nodes with low Jaccard similarity of their feature vectors, based on the observation that adversarial edges often connect dissimilar nodes. This simple heuristic is effective against certain attacks but fails when the attacker is aware of the defence. \emph{Limitation:} The Jaccard threshold is a hard hyperparameter and the method does not learn an optimal graph structure.
+
+\paragraph{AdaLIP~\cite{singh2025adalip}.}
+Singh et al.\ proposed AdaLipGNN, a unified optimization framework for certifiably robust and fair GNNs based on Lipschitz constraints. The method derives a theoretical bound on the global Lipschitz constant of GNNs under both feature and structural perturbations, and integrates graph denoising with network regularization to provide attack-agnostic robustness. The framework also incorporates fairness considerations (statistical parity and equal opportunity) within the same optimization, making it a joint robust--fair approach. \emph{Limitation:} AdaLipGNN requires node labels during training and does not operate in a self-supervised setting. Additionally, the Lipschitz certification approach constrains the model capacity and may reduce accuracy on clean data.
+
+\paragraph{Metattack~\cite{zugner2019meta}.}
+Z\"{u}gner and G\"{u}nnemann proposed a meta-learning-based adversarial attack on graph structure. Metattack formulates the attack as a bi-level optimization problem: the outer problem maximizes the classification loss on the test set, while the inner problem trains a surrogate GCN. The attack uses meta-gradients to select the most damaging edge perturbations. Metattack is the standard attack benchmark in the robust GNN literature, and we use it to generate perturbed graphs for our robustness experiments.
+
+
+\section{Fair Graph Neural Networks}
+\label{sec:lit_fair}
+
+\paragraph{NIFTY~\cite{agarwal2021nifty}.}
+Agarwal, Lakkaraju, and Zitnik proposed NIFTY, a framework for learning fair and stable graph representations. NIFTY introduces a counterfactual fairness objective that encourages predictions to be invariant under counterfactual changes of the sensitive attribute. The method augments the standard GCN training loss with a stability regularizer based on Lipschitz constraints. NIFTY is our primary fairness baseline, and we use the NIFTY-GCN variant for comparison. \emph{Limitation:} NIFTY does not address adversarial robustness, and the stability regularizer operates on the model level rather than the graph level.
+
+\paragraph{FairGNN~\cite{dai2021fairgnn}.}
+Dai and Wang proposed FairGNN, which uses an adversarial debiasing approach where a sensitive attribute predictor is trained alongside the GNN. The GNN is trained to produce representations that are informative for the downstream task but uninformative for predicting the sensitive attribute. \emph{Limitation:} The adversarial training can be unstable, and the method requires careful tuning of the adversary architecture.
+
+\paragraph{InFoRM~\cite{kang2020inform}.}
+Kang et al.\ proposed Individual Fairness on Graph Mining, which enforces fairness at the individual level rather than the group level. The method ensures that similar individuals (as measured by a task-specific similarity metric) receive similar predictions. \emph{Limitation:} Defining the appropriate similarity metric is non-trivial, and the individual fairness constraint can conflict with group fairness objectives.
+
+
+\section{Self-Supervised Graph Learning}
+\label{sec:lit_ssl}
+
+\paragraph{DGI~\cite{velickovic2019dgi}.}
+Veli\v{c}kovi\'{c} et al.\ proposed Deep Graph Infomax, a self-supervised method that learns node representations by maximizing the mutual information between local node patches and a global graph summary. DGI uses a discriminator to distinguish between positive (real) and negative (corrupted) samples. \emph{Limitation:} DGI does not handle adversarial perturbations or fairness.
+
+\paragraph{MVGRL~\cite{hassani2020mvgrl}.}
+Hassani and Ahmadi proposed Multi-View Graph Representation Learning, which contrasts node representations across different structural views of the graph (e.g., the original graph and a diffusion-based view). \emph{Limitation:} The method assumes the input graph is clean and does not incorporate robustness or fairness considerations.
+
+\paragraph{GraphMAE~\cite{hou2022graphmae}.}
+Hou et al.\ proposed a self-supervised masked graph autoencoder that reconstructs masked node features using the graph structure. GraphMAE uses a scaled cosine error as the reconstruction criterion and achieves competitive performance with contrastive methods. \emph{Limitation:} Like other self-supervised methods, GraphMAE does not address robustness to structural perturbations or fairness.
+
+\paragraph{GraphCL~\cite{you2020graphcl}.}
+You et al.\ proposed Graph Contrastive Learning with Augmentations, which systematically studies different graph augmentation strategies (node dropping, edge perturbation, attribute masking, subgraph sampling) for contrastive learning. \emph{Limitation:} The augmentations are random and do not distinguish between benign noise and adversarial perturbations.
+
+\bigskip
+
+None of the existing self-supervised graph learning methods address robustness to adversarial structural perturbations or fairness with respect to sensitive attributes. This is the gap that our work fills.
+
+
+\section{Research Gap and Comparison}
+\label{sec:research_gap}
+
+Table~\ref{tab:lit_comparison} summarizes the capabilities of the methods reviewed in this chapter. The key observation is that \emph{no prior work jointly optimizes robustness and fairness in a self-supervised manner}. Pro-GNN achieves robustness but requires labels and ignores fairness. NIFTY achieves fairness but does not address adversarial robustness. AdaLIP jointly addresses robustness and fairness through Lipschitz constraints, but requires labels and is primarily designed for feature perturbations rather than structural attacks. Existing self-supervised methods (DGI, GRACE, GraphMAE) do not handle either. Our proposed framework, AxiomGNN, is the first to address all four desiderata simultaneously.
+
+\begin{table}[H]
+  \centering
+  \caption{Comparison of existing methods. \checkmark~indicates the property is addressed; \texttimes~indicates it is not.}
+  \label{tab:lit_comparison}
+  \begin{tabular}{lcccc}
+    \toprule
+    \textbf{Method} & \textbf{Robust} & \textbf{Fair} & \textbf{Self-Supervised} & \textbf{Joint} \\
+    \midrule
+    GCN~\cite{kipf2017gcn}         & \texttimes & \texttimes & \texttimes & \texttimes \\
+    Pro-GNN~\cite{jin2020prognn}   & \checkmark & \texttimes & \texttimes & \texttimes \\
+    RGCN~\cite{zhu2019rgcn}        & \checkmark & \texttimes & \texttimes & \texttimes \\
+    NIFTY~\cite{agarwal2021nifty}  & \texttimes & \checkmark & \texttimes & \texttimes \\
+    FairGNN~\cite{dai2021fairgnn}  & \texttimes & \checkmark & \texttimes & \texttimes \\
+    AdaLIP~\cite{singh2025adalip}  & \checkmark & \checkmark & \texttimes & \checkmark \\
+    DGI~\cite{velickovic2019dgi}   & \texttimes & \texttimes & \checkmark & \texttimes \\
+    GRACE~\cite{zhu2020grace}      & \texttimes & \texttimes & \checkmark & \texttimes \\
+    GraphMAE~\cite{hou2022graphmae}& \texttimes & \texttimes & \checkmark & \texttimes \\
+    \midrule
+    \textbf{AxiomGNN (Ours)}        & \checkmark & \checkmark & \checkmark & \checkmark \\
+    \bottomrule
+  \end{tabular}
+\end{table}

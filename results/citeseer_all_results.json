@@ -1,0 +1,47 @@
+[
+  {
+    "dataset": "citeseer",
+    "ptb_rate": 0.05,
+    "test_acc": 71.8602,
+    "val_acc": 75.3555,
+    "stage1_time": 207.0,
+    "stage1_device": "cuda",
+    "stage2_device": "cuda"
+  },
+  {
+    "dataset": "citeseer",
+    "ptb_rate": 0.1,
+    "test_acc": 69.5498,
+    "val_acc": 69.6683,
+    "stage1_time": 207.5,
+    "stage1_device": "cuda",
+    "stage2_device": "cuda"
+  },
+  {
+    "dataset": "citeseer",
+    "ptb_rate": 0.15,
+    "test_acc": 65.6991,
+    "val_acc": 70.1422,
+    "stage1_time": 208.4,
+    "stage1_device": "cuda",
+    "stage2_device": "cuda"
+  },
+  {
+    "dataset": "citeseer",
+    "ptb_rate": 0.2,
+    "test_acc": 56.872,
+    "val_acc": 58.7678,
+    "stage1_time": 208.4,
+    "stage1_device": "cuda",
+    "stage2_device": "cuda"
+  },
+  {
+    "dataset": "citeseer",
+    "ptb_rate": 0.25,
+    "test_acc": 56.9905,
+    "val_acc": 61.6114,
+    "stage1_time": 207.6,
+    "stage1_device": "cuda",
+    "stage2_device": "cuda"
+  }
+]

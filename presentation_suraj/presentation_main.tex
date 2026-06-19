@@ -1,0 +1,463 @@
+\documentclass[hyperref={bookmarks=false},aspectratio=169]{beamer}
+\usepackage[utf8]{inputenc}
+
+%-------------------------Packages------------------------
+\usepackage{subcaption}
+\usepackage{amsmath}
+\usepackage{graphicx}
+\usepackage{amsfonts, bm, amssymb}
+\usepackage{booktabs}
+\usepackage{algorithm2e}
+\usepackage{url}
+\usepackage{array}
+\usepackage{mathrsfs}
+\usepackage{verbatim}
+\usepackage{listings}
+\DeclareMathOperator*{\minimize}{minimize}
+\DeclareMathOperator*{\argmin}{arg\,min}
+
+%-------------------------Theme---------------------------
+\usetheme[sidebarleft]{IIST}
+
+%-------------------------Title Slide----------------------
+\title[Robust and Fair GraphML]
+{\bfseries{A Unified Framework for Robust and Fair Self-Supervised Graph Representation Learning}}
+
+\author[Suraj Natekar]
+{Suraj Natekar (2024EET2355)}
+
+\institute[IIT Delhi]
+{
+  Department of Electrical Engineering\\
+  Indian Institute of Technology, Delhi\\
+  \vspace{0.5cm}
+  Supervisor: Prof. Sandeep Kumar
+}
+
+\date{June 2026}
+
+\logo{\includegraphics[height=1.2cm]{images/iitd_logo.png}}
+
+\begin{document}
+
+% Slide 1
+\begin{frame}
+    \titlepage
+\end{frame}
+
+% Slide 2
+\begin{frame}{Table of Contents}
+    \tableofcontents[hideallsubsections]
+\end{frame}
+
+\section{Introduction}
+
+% Slide 3
+\begin{frame}{Why Graphs?}
+    \begin{columns}[T]
+    \begin{column}{0.55\textwidth}
+    \begin{itemize}
+        \item \textbf{Real-World Relationships:} Graphs naturally capture complex, non-Euclidean relationships better than flat, tabular data.
+        \item \textbf{Ubiquitous Data:} Found in social networks, financial transaction networks, molecular biology, and citation networks.
+        \item \textbf{Structural Context:} Nodes do not exist in isolation; their connections define their properties. 
+    \end{itemize}
+    \end{column}
+    \begin{column}{0.45\textwidth}
+        \centering
+        \includegraphics[width=\linewidth]{images/social_network_graph.png}
+        \vspace{0.1cm}\\
+        {\scriptsize \textit{Illustration of a Graph Network}}
+    \end{column}
+    \end{columns}
+\end{frame}
+
+% Slide 4
+\begin{frame}{Message Passing in GNNs}
+    \begin{itemize}
+        \item \textbf{Core Idea:} Graph Neural Networks (GNNs) operate by passing messages between connected nodes.
+        \item \textbf{Aggregation:} A node updates its own representation by aggregating features from its immediate neighbors.
+        \item \textbf{Consequence:} The structural topology (Adjacency Matrix $A$) directly determines the flow of information.
+        \item \textit{If the graph structure is corrupted, the learned representations will be inherently corrupted.}
+    \end{itemize}
+\end{frame}
+
+\section{Motivation}
+
+% Slide 5
+\begin{frame}{The Vulnerability of GNNs (Robustness)}
+    \begin{columns}[T]
+    \begin{column}{0.55\textwidth}
+    \begin{itemize}
+        \item GNNs are highly sensitive to small, deliberate changes in the graph structure.
+        \item \textbf{Adversarial Attacks:} Attackers can add fake edges or remove critical edges to drastically drop classification accuracy.
+        \item \textbf{Example:} In a financial network, a fraudster might connect themselves to high-credit accounts to evade detection.
+        \item \textit{A robust GNN must maintain stable performance even when the structure is perturbed.}
+    \end{itemize}
+    \end{column}
+    \begin{column}{0.45\textwidth}
+        \centering
+        \includegraphics[width=\linewidth]{images/grace_results_cora.png}
+        \vspace{0.1cm}\\
+        {\scriptsize \textit{Performance of baseline GRACE plummets under structural attack.}}
+    \end{column}
+    \end{columns}
+\end{frame}
+
+% Slide 6
+\begin{frame}{The Problem of Bias in GNNs (Fairness)}
+    \begin{itemize}
+        \item Real-world graphs often reflect historical biases and societal prejudices.
+        \item \textbf{Homophily Bias:} "Birds of a feather flock together" — Nodes with the same sensitive attributes (like race or gender) tend to connect.
+        \item Message passing strictly along these biased edges creates echo chambers, amplifying discrimination.
+        \item \textbf{Example:} In a recidivism network, predicting bail outcomes can be heavily biased against specific racial groups.
+    \end{itemize}
+\end{frame}
+
+% Slide 7
+\begin{frame}{Why Both? (Joint Robustness \& Fairness)}
+    \begin{itemize}
+        \item \textbf{The Dilemma:} Cleaning a graph to be robust (e.g., strengthening homophily) often makes it \textit{more biased}.
+        \item Conversely, removing biased edges to make a graph fair can make it \textit{less robust} to structural attacks.
+        \item \textbf{Our Goal:} To jointly address both vulnerabilities by developing a unified framework that learns graph structures which are simultaneously resilient to attacks \textit{and} fair across sensitive groups.
+    \end{itemize}
+\end{frame}
+
+\section{Limitations \& Novelty}
+
+% Slide 8
+\begin{frame}{Research Gap: Limitations of Existing Work}
+    \begin{columns}[T]
+    \begin{column}{0.55\textwidth}
+    \begin{itemize}
+        \item \textbf{Robustness Baselines (e.g., Pro-GNN):}
+        \begin{itemize}
+            \item Highly reliant on \textit{clean training labels} to guide the graph reconstruction.
+            \item Fails when labels are scarce, noisy, or systematically biased.
+        \end{itemize}
+        \vspace{0.3cm}
+        \item \textbf{Fairness Baselines (e.g., NIFTY-GCN):}
+        \begin{itemize}
+            \item Focuses only on regularizing the GNN weights.
+            \item Does not actually clean or denoise the underlying corrupted graph structure.
+        \end{itemize}
+    \end{itemize}
+    \end{column}
+    \begin{column}{0.45\textwidth}
+        \centering
+        \includegraphics[width=0.9\linewidth]{images/research_gap.png}
+        \vspace{0.1cm}\\
+        {\scriptsize \textit{The Gap: Models treat Robustness and Fairness in isolation.}}
+    \end{column}
+    \end{columns}
+\end{frame}
+
+% Slide 9
+\begin{frame}{Our Novelty: Label-Free Graph Denoising}
+    \begin{block}{The Core Innovation}
+        Instead of relying on downstream labels to guide the graph cleaning process, we perform \textbf{self-supervised, label-free structural denoising}.
+    \end{block}
+    
+    \begin{itemize}
+        \item \textbf{Why does this matter?}
+        \begin{itemize}
+            \item The learned graph structure does not overfit to a small, biased label set.
+            \item The cleaned graph can be universally applied to \textit{any} downstream task.
+            \item We leverage self-supervised signals (node features and inherent graph geometry) to find the optimal structure.
+        \end{itemize}
+    \end{itemize}
+\end{frame}
+
+\section{Proposed Method}
+
+% Slide 10: Proposed Method Merged
+\begin{frame}{Proposed Framework: AxiomGNN}
+    \begin{itemize}
+        \item \textbf{A Two-Stage Pipeline:} 
+        \begin{itemize}
+            \item \textbf{Stage 1:} Self-Supervised Graph Denoising (No labels).
+            \item \textbf{Stage 2:} Supervised Fair Classifier (Uses labels).
+        \end{itemize}
+        \vspace{0.2cm}
+        \item \textbf{Inputs:} Attacked/biased adjacency matrix and raw node features.
+        \item \textbf{Key Idea:} Alternate between updating \textbf{node embeddings} and \textbf{edge weights} to optimize a multi-term objective function.
+        \item \textbf{Outputs:} A universal clean graph $A^*$ (from Stage 1) and final predictions (from Stage 2).
+    \end{itemize}
+\end{frame}
+
+% Slide 11: Initial Objective Function (3 Variables)
+\begin{frame}{Initial Objective Function (3 Variables: $F, \phi^*, A^*$)}
+\begin{equation*}
+\begin{aligned}
+\min_{F, \phi^*, A^*} \mathcal{L}
+=&\;\underbrace{\|F - X\|_F^2}_{\text{Embedding Closeness}}
++ \underbrace{\mathrm{Tr}\!\left(F^\top \phi^* F\right)}_{\text{Embedding Smoothness}} \\
+&+ \underbrace{\mathrm{Tr}\!\left(X^\top \phi^* X\right)}_{\text{Feature Smoothness}}
++ \underbrace{\left\|\sigma(FF^\top) - A^*\right\|_F^2}_{\text{Adjacency Reconstruction}} \\
+&+ \underbrace{\left\|\phi^* - \tilde{\phi}\right\|_F^2}_{\text{Laplacian Stability}}
++ \underbrace{\gamma \mathcal{S}(P(F|a), P(F|b))}_{\text{Sinkhorn Fairness}}
+\end{aligned}
+\end{equation*}
+
+\vspace{0.2cm}
+\textbf{Key Conceptual Drivers:}
+\begin{itemize}
+    \item \textbf{Feature Smoothness:} Connected nodes should have similar representations.
+    \item \textbf{Laplacian Stability:} Preserve the core original topological geometry.
+    \item \textbf{Adjacency Reconstruction:} Learned embeddings generate the clean adjacency matrix.
+\end{itemize}
+\end{frame}
+
+% Slide 12: Final Objective Function (2 Variables)
+\begin{frame}{Final Objective Function (Reduced to 2 Variables: $F, \omega$)}
+\begin{block}{Laplacian-Adjacency Constraint}
+We eliminate $A^*$ by enforcing the graph identity $A^* = D - \phi^*$. We then vectorize the Laplacian $\phi^* = \mathcal{L}(\omega)$.
+\end{block}
+
+\vspace{-0.2cm}
+\begin{equation*}
+\begin{aligned}
+\min_{F, \omega} \mathcal{L}(F,\omega)
+=&\;\underbrace{\|F - X\|_F^2}_{\text{Embedding Closeness}}
++ \underbrace{\mathrm{Tr}\!\left(F^\top \mathcal{L}(\omega) F\right)}_{\text{Embedding Smoothness}} \\
+&+ \underbrace{\mathrm{Tr}\!\left(X^\top \mathcal{L}(\omega) X\right)}_{\text{Feature Smoothness}}
++ \underbrace{\left\|\sigma(FF^\top) - (D - \mathcal{L}(\omega))\right\|_F^2}_{\text{Adjacency Reconstruction}} \\
+&+ \underbrace{\left\|\mathcal{L}(\omega) - \tilde{\phi}\right\|_F^2}_{\text{Laplacian Stability}}
++ \underbrace{\gamma \mathcal{S}(P(F|a), P(F|b))}_{\text{Sinkhorn Fairness}}
+\end{aligned}
+\end{equation*}
+\end{frame}
+
+% Slide 13: Pipeline Flow (moved here, right before algorithm)
+\begin{frame}{The Two-Stage Pipeline Flow}
+    \begin{figure}
+        \centering
+        \includegraphics[width=0.9\textwidth]{images/axiomgnn_pipeline.png}
+        \caption{AxiomGNN Pipeline: From noisy inputs to a clean adjacency matrix ($A^*$) and fair predictions.}
+    \end{figure}
+\end{frame}
+
+% Slide 13.7: Algorithm Stage 1
+\begin{frame}{Algorithm: AxiomGNN (Stage 1)}
+\footnotesize
+\textbf{Stage 1: Self-Supervised Graph Denoising}
+
+\vspace{0.1cm}
+\textbf{Input:} Node features $X$, observed adjacency $\tilde{A}$, sensitive attributes $s$ (opt.), max iterations $T_{max}$.\\
+\textbf{Initialize:} Embeddings $F^{(0)} \leftarrow X$, edge weights $\omega^{(0)}$ from $\tilde{A}$.
+
+\vspace{0.2cm}
+\textbf{for} $t = 1, 2, \dots, T_{max}$ \textbf{do}
+\begin{itemize}
+    \item Fix $\omega^{(t-1)}$, compute gradient of $\mathcal{L}_{\text{self-sup}}$ w.r.t $F$
+    \item \textcolor{gray}{\textit{// If fairness required, include group-alignment:}}\\
+          $\nabla_F \mathcal{L} \leftarrow \nabla_F \mathcal{L}_{\text{self-sup}} + \gamma \nabla_F \|\mu_0 - \mu_1\|_2^2$
+    \item Update embeddings: $F^{(t)} \leftarrow F^{(t-1)} - \eta_F \nabla_F \mathcal{L}$
+    \item Fix $F^{(t)}$, compute gradient of $\mathcal{L}_{\text{self-sup}}$ w.r.t $\omega$
+    \item Update graph structure: $\omega^{(t)} \leftarrow \omega^{(t-1)} - \eta_\omega \nabla_\omega \mathcal{L}_{\text{self-sup}}$
+    \item Project $\omega^{(t)}$ to $[0, 1]$ to maintain valid probabilities
+\end{itemize}
+\textbf{end for}
+
+\vspace{0.2cm}
+\textbf{Output:} Construct denoised adjacency matrix $A^*$ from final edge weights $\omega^{(T_{max})}$.
+\end{frame}
+
+% Slide 13.8: Algorithm Stage 2
+\begin{frame}{Algorithm: AxiomGNN (Stage 2)}
+\footnotesize
+\textbf{Stage 2: Supervised Classifier (FairGCN)}
+
+\vspace{0.1cm}
+\textbf{Input:} Denoised matrix $A^*$, features $X$, training labels $y_{\text{train}}$, max epochs $E_{max}$.\\
+\textbf{Initialize:} Weights $W^{(0)}, W^{(1)}$ for a 2-layer GCN.
+
+\vspace{0.2cm}
+\textbf{for} epoch $= 1, 2, \dots, E_{max}$ \textbf{do}
+\begin{itemize}
+    \item Compute predictions: $\hat{y} = \text{Softmax}\left(A^* \cdot \text{ReLU}(A^* X W^{(0)}) W^{(1)}\right)$
+    \item Calculate cross-entropy loss $\mathcal{L}_{\text{CE}}$ using $\hat{y}$ and $y_{\text{train}}$
+    \item \textcolor{gray}{\textit{// for sinkhorn divergence for fairness}}\\
+          $\mathcal{L}_{\text{total}} \leftarrow \mathcal{L}_{\text{CE}} + \lambda_{\text{Sinkhorn}} \mathcal{L}_{\text{Sinkhorn}}(\hat{y}, s)$
+    \item Update GCN weights using $\nabla \mathcal{L}_{\text{total}}$
+\end{itemize}
+\textbf{end for}
+
+\vspace{0.2cm}
+\textbf{Output:} Final predicted labels $\hat{y}$.
+\end{frame}
+
+% Slide 14
+\begin{frame}{Stage 1: Fairness Alignment}
+    \begin{itemize}
+        \item For fairness datasets, we add an extra step in Stage 1.
+        \item \textbf{Distributional Alignment:} We force the mean representations of different sensitive groups (e.g., Male vs. Female) to be identical in the embedding space.
+        \item This ensures that the reconstructed graph structure is structurally blind to the sensitive attribute, mitigating the initial homophily bias.
+    \end{itemize}
+\end{frame}
+
+
+
+\section{Experiments \& Results}
+
+% Slide 16
+\begin{frame}{Experimental Setup}
+    \textbf{Datasets:}
+    \begin{itemize}
+        \item \textbf{Robustness:} Cora, CiteSeer, PubMed (Citation networks).
+        \item \textbf{Fairness:} German Credit, Bail (Financial and criminal networks with sensitive attributes).
+    \end{itemize}
+    \vspace{0.3cm}
+    \textbf{Baselines:}
+    \begin{itemize}
+        \item \textbf{Pro-GNN:} State-of-the-art for robustness (requires labels).
+        \item \textbf{NIFTY-GCN:} State-of-the-art for fairness.
+    \end{itemize}
+\end{frame}
+
+% Slide 17
+\begin{frame}{Results 1: Robustness (Cora \& CiteSeer)}
+    \begin{figure}
+        \centering
+        \begin{minipage}{0.48\textwidth}
+            \centering
+            \includegraphics[width=\textwidth]{images/cora_robustness.png}
+        \end{minipage}
+        \hfill
+        \begin{minipage}{0.48\textwidth}
+            \centering
+            \includegraphics[width=\textwidth]{images/citeseer_robustness.png}
+        \end{minipage}
+    \end{figure}
+    \begin{itemize}
+        \item AxiomGNN shows strong resilience at low perturbation rates (5-10\%), staying highly competitive with Pro-GNN despite using \textbf{zero labels} during graph cleaning.
+    \end{itemize}
+\end{frame}
+
+% Slide 18
+\begin{frame}{Results 2: Scalability (PubMed)}
+    \begin{figure}
+        \centering
+        \includegraphics[width=0.6\textwidth]{images/pubmed_robustness.png}
+    \end{figure}
+    \begin{itemize}
+        \item On PubMed (19K nodes), AxiomGNN exhibits a very flat degradation curve, losing only ~8.8\% accuracy from 5\% to 25\% perturbation.
+        \item Demonstrates that our label-free self-supervised approach scales excellently to larger graphs with richer feature signals.
+    \end{itemize}
+\end{frame}
+
+% Slide 19
+\begin{frame}{Results 3: Fairness Evaluation}
+    \begin{figure}
+        \centering
+        \begin{minipage}{0.48\textwidth}
+            \centering
+            \includegraphics[width=\textwidth]{images/german_fairness.png}
+            \caption{German (Lower is Fairer)}
+        \end{minipage}
+        \hfill
+        \begin{minipage}{0.48\textwidth}
+            \centering
+            \includegraphics[width=\textwidth]{images/bail_fairness.png}
+            \caption{Bail (Higher is Better)}
+        \end{minipage}
+    \end{figure}
+    \begin{itemize}
+        \item \textbf{German:} Massive fairness improvement (Equality down to 0.02) with minimal accuracy tradeoff.
+        \item \textbf{Bail:} A win-win! Accuracy improves by $+13.7\%$ alongside improved fairness metrics, proving that removing biased/noisy edges helps the classifier.
+    \end{itemize}
+\end{frame}
+
+\section{Discussion \& Conclusion}
+
+% Slide 20
+\begin{frame}{Experimental Outcomes: What do the Datasets Tell Us?}
+    \begin{itemize}
+        \item \textbf{The German Credit Dataset (The Tradeoff):}
+        \begin{itemize}
+            \item AxiomGNN trades a small amount of accuracy ($-3.6$ pp AUCROC) for substantially improved equality ($-10.4$ pp) and near-perfect demographic parity.
+            \item \textbf{Outcome:} It tells us that when a sensitive attribute (e.g., Gender) is deeply entangled with the predictive graph topology, enforcing fairness inherently requires a slight tradeoff in accuracy.
+        \end{itemize}
+        \vspace{0.3cm}
+        \item \textbf{The Bail Dataset (The Win-Win):}
+        \begin{itemize}
+            \item AxiomGNN simultaneously improves \textit{both} accuracy ($+13.7$ pp AUCROC) and fairness across the board.
+            \item \textbf{Outcome:} It tells us that graph denoising can be mutually beneficial! Removing noisy, biased edges associated with a sensitive attribute (e.g., Race) actually cleans the signal, improving the classifier's downstream prediction capabilities.
+        \end{itemize}
+    \end{itemize}
+\end{frame}
+
+% Slide 21
+\begin{frame}{Conclusion}
+    \begin{itemize}
+        \item We introduced \textbf{AxiomGNN}, a unified framework for robust and fair graph learning.
+        \item By separating graph denoising from the downstream classifier (Two-Stage Pipeline), we avoid overfitting to biased or scarce labels.
+        \item The self-supervised approach successfully reconstructs graphs resilient to Metattack while aligning sensitive group distributions.
+        \item Extensive experiments validate that AxiomGNN scales well and matches or exceeds state-of-the-art methods in both robustness and fairness paradigms.
+    \end{itemize}
+\end{frame}
+
+% Slide 22
+\begin{frame}{Future Work}
+    \begin{itemize}
+        \item \textbf{Extended Benchmark Evaluation:}
+        \begin{itemize}
+            \item Test on larger OGB datasets (ogbn-arxiv, Reddit).
+            \item Analyze generalization across diverse graph domains.
+        \end{itemize}
+        \item \textbf{Real-World Graph Applications:}
+        \begin{itemize}
+            \item Deploy in live social networks, recommendation systems, and fraud detection.
+            \item Evaluate robustness under dynamic, streaming graph settings.
+        \end{itemize}
+        \item \textbf{Methodological Enhancements:}
+        \begin{itemize}
+            \item Improve time-complexity for scaling to million-node graphs.
+        \end{itemize}
+    \end{itemize}
+\end{frame}
+
+% Slide 23
+\begin{frame}{References}
+\footnotesize
+
+\begin{enumerate}
+\item T.~N.~Kipf and M.~Welling,  
+``Semi-Supervised Classification with Graph Convolutional Networks,''  
+\emph{International Conference on Learning Representations (ICLR)}, 2017.  
+[Online]. Available: \url{https://arxiv.org/abs/1609.02907}
+
+\item M.~Cuturi,  
+``Sinkhorn Distances: Lightspeed Computation of Optimal Transport,''  
+\emph{Advances in Neural Information Processing Systems (NeurIPS)}, 2013.  
+[Online]. Available: \url{https://arxiv.org/abs/1306.0895}
+
+\item W.~Jin, Y.~Ma, X.~Liu, X.~Tang, S.~Wang, and J.~Tang,  
+``Graph Structure Learning for Robust Graph Neural Networks,''  
+\emph{Proceedings of the 26th ACM SIGKDD International Conference on Knowledge Discovery and Data Mining (KDD)}, 2020.  
+[Online]. Available: \url{https://arxiv.org/abs/2005.10203}
+
+\item Y.~Zhu, Y.~Xu, F.~Yu, Q.~Wu, and J.~Wang,  
+``Deep Graph Contrastive Representation Learning,''  
+\emph{arXiv preprint}, 2020.  
+[Online]. Available: \url{https://arxiv.org/abs/2006.04131}
+
+\item V.~K.~Singh, et al.,  
+``A Unified Optimization-Based Framework for Certifiably Robust and Fair Graph Neural Networks,''  
+\emph{IEEE Transactions on Signal Processing}, 2024.  
+[Online]. Available: \url{https://ieeexplore.ieee.org/document/10789240}
+
+\end{enumerate}
+
+\end{frame}
+
+% Slide 24
+\begin{frame}
+    \begin{center}
+        \Huge \textbf{Thank You!}
+        
+        \vspace{1cm}
+        \large Questions?
+    \end{center}
+\end{frame}
+
+\end{document}

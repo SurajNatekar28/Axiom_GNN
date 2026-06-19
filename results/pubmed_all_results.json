@@ -1,0 +1,47 @@
+[
+  {
+    "dataset": "pubmed",
+    "ptb_rate": 0.05,
+    "test_acc": 83.3207,
+    "val_acc": 84.4828,
+    "stage1_time": 444.3,
+    "stage1_device": "cuda",
+    "stage2_device": "cuda"
+  },
+  {
+    "dataset": "pubmed",
+    "ptb_rate": 0.1,
+    "test_acc": 81.2032,
+    "val_acc": 82.7079,
+    "stage1_time": 447.4,
+    "stage1_device": "cuda",
+    "stage2_device": "cuda"
+  },
+  {
+    "dataset": "pubmed",
+    "ptb_rate": 0.15,
+    "test_acc": 78.4899,
+    "val_acc": 80.9838,
+    "stage1_time": 447.2,
+    "stage1_device": "cuda",
+    "stage2_device": "cuda"
+  },
+  {
+    "dataset": "pubmed",
+    "ptb_rate": 0.2,
+    "test_acc": 76.6641,
+    "val_acc": 77.7383,
+    "stage1_time": 447.1,
+    "stage1_device": "cuda",
+    "stage2_device": "cuda"
+  },
+  {
+    "dataset": "pubmed",
+    "ptb_rate": 0.25,
+    "test_acc": 74.4833,
+    "val_acc": 76.217,
+    "stage1_time": 446.4,
+    "stage1_device": "cuda",
+    "stage2_device": "cuda"
+  }
+]

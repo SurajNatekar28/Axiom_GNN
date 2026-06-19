@@ -1,0 +1,81 @@
+%% â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+%%  CHAPTER 1 â€” INTRODUCTION
+%% â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+\chapter{Introduction}
+\label{ch:intro}
+
+\section{Motivation}
+\label{sec:motivation}
+
+Graph-structured data is ubiquitous in modern computing. Social networks model friendships and interactions between users; citation networks capture intellectual dependencies among research papers; financial transaction graphs encode patterns of economic activity; and biological networks represent protein interactions, gene regulatory pathways, and molecular structures. The ability to learn meaningful representations from such data has profound implications for downstream applications including node classification, link prediction, community detection, and graph-level property prediction.
+
+Graph Neural Networks (GNNs) have emerged as the dominant paradigm for learning on graph-structured data~\cite{kipf2017gcn, velickovic2018gat, hamilton2017graphsage}. The key insight behind GNNs is the \emph{message-passing} mechanism: each node aggregates information from its local neighbourhood, combining its own features with those of its neighbours through learnable transformations. After $\ell$ layers of message passing, each node's representation encodes structural and feature information from its $\ell$-hop neighbourhood, enabling the network to capture both local and global graph properties.
+
+Despite their remarkable success, the deployment of GNNs in real-world, safety-critical applications is limited by two fundamental challenges:
+
+\paragraph{Robustness to adversarial perturbations.} GNNs are highly sensitive to small, often imperceptible perturbations of the graph structure~\cite{zugner2019meta, bojchevski2019certifiable}. An adversary can degrade the performance of a well-trained GNN by adding or removing a small number of edges---a so-called \emph{graph poisoning attack}. For instance, the Metattack algorithm~\cite{zugner2019meta} can reduce the accuracy of the contrastive learning method GRACE~\cite{zhu2020grace} on the Cora benchmark from 82\% to approximately 33\% with only a 5\% edge perturbation rate. This brittleness is particularly concerning in applications where graph data may be noisy, incomplete, or actively manipulated---such as fraud detection in financial networks, spam detection in social networks, and drug discovery from molecular graphs.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.75\textwidth]{images/grace_results_cora.png}
+  \caption{GRACE performance on Cora under Metattack perturbations. Accuracy drops sharply from 82\% (clean graph) to approximately 33\% at just 5\% perturbation rate, and remains severely degraded at higher perturbation levels. This dramatic vulnerability of self-supervised GNN methods to structural attacks motivates the need for a robust self-supervised framework.}
+  \label{fig:grace_cora}
+\end{figure}
+
+\paragraph{Fairness with respect to sensitive attributes.} Real-world graphs frequently encode societal biases~\cite{dai2021fairgnn, agarwal2021nifty}. In a social network, demographic groups may have systematically different connectivity patterns; in a financial network, certain communities may be underrepresented. When a GNN is trained on such biased graphs, it can amplify existing inequalities, leading to discriminatory predictions in downstream tasks such as loan approval, hiring recommendations, and healthcare resource allocation. Ensuring that learned representations are \emph{distributionally fair}---that is, statistically similar across sensitive groups---is therefore essential for the responsible deployment of GNNs.
+
+These two challenges---robustness and fairness---are typically addressed independently in the literature. Robust GNN methods~\cite{jin2020prognn, zhu2019rgcn, wu2019jaccard} focus on cleaning the graph structure or making the model resilient to perturbations, but do not consider fairness. Fair GNN methods~\cite{agarwal2021nifty, dai2021fairgnn, kang2020inform} focus on debiasing representations with respect to sensitive attributes, but do not address adversarial robustness. Moreover, most existing robust GNN methods require node labels during the graph cleaning process, limiting their applicability in semi-supervised and unsupervised settings. This thesis addresses all three limitations simultaneously.
+
+
+\section{Problem Statement}
+\label{sec:problem}
+
+We consider two interrelated problems on graph-structured data:
+
+\paragraph{Robustness problem.} Given a graph $G = (X, \tilde{A})$ where $X \in \R^{n \times d}$ is the node feature matrix and $\tilde{A} \in \{0,1\}^{n \times n}$ is the adjacency matrix that may be adversarially perturbed by an attacker (e.g., via Metattack), learn node embeddings $F \in \R^{n \times d}$ and a clean (denoised) graph represented by adjacency matrix $A^*$ \emph{without using node labels} during the graph reconstruction process.
+
+\paragraph{Fairness problem.} Given sensitive attributes $s \in \{0, 1\}^n$ associated with each node (e.g., gender, race), ensure that the learned embeddings $F$ are distributionally similar across sensitive groups $\{i : s_i = 0\}$ and $\{i : s_i = 1\}$, so that downstream predictions do not systematically discriminate against any group.
+
+The overarching goal is to develop a single framework that jointly addresses both problems in a self-supervised manner, producing a denoised graph and fair embeddings that can be used as input to \emph{any} downstream GNN task.
+
+
+\section{Key Challenges}
+\label{sec:challenges}
+
+Several fundamental challenges make this problem particularly difficult:
+
+\begin{enumerate}
+  \item \textbf{Label dependence of existing robust methods.} State-of-the-art robust GNN methods such as Pro-GNN~\cite{jin2020prognn} and RGCN~\cite{zhu2019rgcn} require access to node labels during the graph cleaning or robust training process. This limits their applicability in settings where labels are scarce or expensive to obtain, which is the norm in many real-world graph learning problems.
+
+  \item \textbf{Independent treatment of robustness and fairness.} Existing works typically treat robustness and fairness as orthogonal concerns, addressed by separate methods applied sequentially. This can lead to conflicts: a fairness-promoting modification may inadvertently reduce robustness, and vice versa. A joint framework is needed to navigate the accuracy--fairness--robustness tradeoff space.
+
+  \item \textbf{Computational cost of graph optimization.} Optimizing over the full adjacency matrix $A^* \in \R^{n \times n}$ is prohibitively expensive for large graphs (memory $O(n^2)$). Efficient parameterizations are needed to make the approach scalable.
+
+  \item \textbf{Maintaining graph validity.} The refined graph must satisfy structural constraints---non-negative edge weights, zero diagonal in the Laplacian, positive semi-definiteness---at every iteration of the optimization. Unconstrained optimization may produce invalid graphs that degrade downstream performance.
+
+  \item \textbf{Balancing multiple objectives.} The optimization objective must simultaneously enforce feature fidelity, graph smoothness, adjacency reconstruction, Laplacian stability, and fairness. Balancing these competing objectives without one dominating the others requires careful design of the loss function and optimization procedure.
+\end{enumerate}
+
+
+\section{Contributions}
+\label{sec:contributions}
+
+The key contributions of this thesis are:
+
+\begin{enumerate}
+  \item \textbf{A self-supervised graph denoising objective.} We propose a five-term optimization objective that jointly learns node embeddings and denoises the graph structure without requiring any node labels in Stage~1. The objective operates entirely on the node feature matrix $X$ and the observed (possibly perturbed) adjacency matrix $\tilde{A}$.
+
+  \item \textbf{Variable reduction via the Laplacian--adjacency constraint.} We exploit the structural relationship $A^* = D - L(\omega)$ to reduce the optimization variable space from three variables $(F, \phi^*, A^*)$ to two variables $(F, \omega)$, where $\omega$ is an edge-weight vector of dimension $n(n-1)/2$. This reduces the optimization variable space from $O(n^2)$ to $O(|E|)$ and simplifies the gradient computations, though intermediate dense products such as $FF^\top \in \R^{n \times n}$ are still required.
+
+  \item \textbf{Joint fairness regularization within the same optimization loop.} When sensitive attributes are available, a group-alignment regularizer is added to the Stage~1 objective, and its gradient is computed and applied within the same alternating optimization loop as the robustness gradients. This ensures that robustness and fairness are optimized simultaneously, not sequentially.
+
+  \item \textbf{Comprehensive experimental evaluation.} We evaluate AxiomGNN on five benchmark datasets: Cora, CiteSeer, and PubMed for robustness under Metattack perturbations at five perturbation rates (5\%--25\%), and German Credit and Bail for fairness. We compare against Pro-GNN (the state-of-the-art robust GNN) and NIFTY-GCN (the state-of-the-art fair GNN), demonstrating competitive robustness at low perturbation rates, scalability to large graphs (PubMed, $n = 19{,}717$), and substantially improved fairness metrics on German Credit and Bail.
+
+  \item \textbf{Complete gradient derivations and algorithmic specification.} We provide the full mathematical derivations of all gradients for both the original three-variable and reduced two-variable formulations, enabling reproducibility and further research.
+\end{enumerate}
+
+
+\section{Thesis Organization}
+\label{sec:organization}
+
+The remainder of this thesis is organized as follows. \textbf{Chapter~\ref{ch:litreview}} provides a comprehensive review of the literature on Graph Neural Networks, robust GNNs, fair GNNs, and self-supervised graph learning, identifying the research gap that motivates this work. \textbf{Chapter~\ref{ch:background}} presents the mathematical background and problem formulation, including graph notation, Laplacian properties, the GCN architecture, adversarial attacks, and fairness metrics. \textbf{Chapter~\ref{ch:method}} details the proposed AxiomGNN framework, including the self-supervised objective, variable reduction, gradient derivations, fairness regularization, and the complete algorithmic specification. \textbf{Chapter~\ref{ch:experiments}} presents the experimental setup, datasets, baselines, evaluation protocol, and a thorough analysis of the robustness and fairness results. \textbf{Chapter~\ref{ch:conclusion}} summarizes the findings and outlines directions for future work.

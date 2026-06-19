@@ -1,0 +1,47 @@
+[
+  {
+    "dataset": "cora",
+    "ptb_rate": 0.05,
+    "test_acc": 79.5775,
+    "val_acc": 81.9277,
+    "stage1_time": 98.7,
+    "stage1_device": "cuda",
+    "stage2_device": "cuda"
+  },
+  {
+    "dataset": "cora",
+    "ptb_rate": 0.1,
+    "test_acc": 70.8249,
+    "val_acc": 75.502,
+    "stage1_time": 95.9,
+    "stage1_device": "cuda",
+    "stage2_device": "cuda"
+  },
+  {
+    "dataset": "cora",
+    "ptb_rate": 0.15,
+    "test_acc": 68.662,
+    "val_acc": 69.0763,
+    "stage1_time": 92.2,
+    "stage1_device": "cuda",
+    "stage2_device": "cuda"
+  },
+  {
+    "dataset": "cora",
+    "ptb_rate": 0.2,
+    "test_acc": 58.1489,
+    "val_acc": 60.6426,
+    "stage1_time": 93.2,
+    "stage1_device": "cuda",
+    "stage2_device": "cuda"
+  },
+  {
+    "dataset": "cora",
+    "ptb_rate": 0.25,
+    "test_acc": 52.4145,
+    "val_acc": 53.8153,
+    "stage1_time": 93.2,
+    "stage1_device": "cuda",
+    "stage2_device": "cuda"
+  }
+]
